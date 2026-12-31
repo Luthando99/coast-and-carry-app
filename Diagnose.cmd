@@ -3,7 +3,7 @@ setlocal
 pushd "%~dp0" || exit /b 1
 findstr /L /C:"LocalSetup.Diagnose()" "src\CoastCarry.Api\Program.cs" >nul
 if errorlevel 1 (
-  echo Stop. Run this from the complete M1.1 folder with its matching API source.
+  echo Stop. Run this from the complete M2 folder with its matching API source.
   popd
   exit /b 1
 )

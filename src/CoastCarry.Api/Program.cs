@@ -4,6 +4,7 @@ using CoastCarry.Api;
 using CoastCarry.Api.Data;
 using CoastCarry.Api.Domain;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
 
 string? stage = null;
@@ -20,12 +21,15 @@ try
         return 2;
     }
     var connection = await LocalSetup.Configure();
-    stage = "Connecting as coast_carry_app and preparing the quote tables";
-    var access = new LocalAccess();
-    await using var app = await QuoteApi.Create(connection, access, 5187);
-    stage = "Starting the web server on port 5187";
+    stage = "Connecting as coast_carry_m2_app and preparing the quote tables";
+    var access = new MoverSetup();
+    await using var app = await QuoteApi.Create(connection, access, 5188);
+    stage = "Starting the web server on port 5188";
     await app.StartAsync();
-    access.Show();
+    Console.WriteLine("\nCoast & Carry M2  |  Local demo  |  http://127.0.0.1:5188");
+    if (!await app.Services.GetRequiredService<AccountStore>().HasMover(CancellationToken.None))
+        Console.WriteLine($"First mover invitation (private, one use): {access.Invitation}");
+    Console.WriteLine("Use sample details and unique demo passwords. Ctrl+C stops the app.");
     await app.WaitForShutdownAsync();
     return 0;
 }
@@ -58,7 +62,7 @@ catch (Exception ex)
 
 public static class QuoteApi
 {
-    public static async Task<WebApplication> Create(string connection, LocalAccess access, int port)
+    public static async Task<WebApplication> Create(string connection, MoverSetup access, int port, TimeProvider? clock = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -81,6 +85,21 @@ public static class QuoteApi
         });
         builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connection));
         builder.Services.AddSingleton<QuoteStore>();
+        builder.Services.AddSingleton<AccountStore>();
+        builder.Services.AddSingleton(access);
+        builder.Services.AddSingleton(clock ?? TimeProvider.System);
+        builder.Services.AddSingleton<TabSessions>();
+        builder.Services.AddRateLimiter(options =>
+        {
+            // One instance on loopback, shared by all tabs. Do not queue expensive password work.
+            options.RejectionStatusCode = 429;
+            options.AddFixedWindowLimiter("accounts", limit =>
+            {
+                limit.PermitLimit = 20;
+                limit.Window = TimeSpan.FromMinutes(1);
+                limit.QueueLimit = 0;
+            });
+        });
         var app = builder.Build();
         try { await app.Services.GetRequiredService<QuoteStore>().Migrate(CancellationToken.None); }
         catch { await app.DisposeAsync(); throw; }
@@ -96,6 +115,7 @@ public static class QuoteApi
             };
             await Results.Problem(statusCode: code, title: "Request could not be completed.").ExecuteAsync(context);
         }));
+        app.UseRouting();
         app.Use(async (context, next) =>
         {
             var host = context.Request.Host.Host;
@@ -110,22 +130,36 @@ public static class QuoteApi
             context.Response.Headers.CacheControl = "no-store";
             if (context.Request.Path.StartsWithSegments("/api"))
             {
-                var actor = access.Identify(context.Request.Headers.Authorization.ToString());
-                if (actor is null)
+                var request = context.Request;
+                // Browsers cannot send this header cross-origin without a successful preflight.
+                if (request.Headers["X-Coast-Client"] != "web" ||
+                    (request.Headers.TryGetValue("Origin", out var origin) &&
+                     origin != $"{request.Scheme}://{request.Host}"))
                 {
-                    context.Response.Headers.WWWAuthenticate = "Bearer";
-                    await Results.Problem(statusCode: 401, title: "Enter a current local access code.").ExecuteAsync(context);
+                    context.Response.StatusCode = 403;
                     return;
                 }
-                context.Items[typeof(Actor)] = actor;
+                if (context.GetEndpoint()?.Metadata.GetMetadata<PublicAccountAction>() is null)
+                {
+                    var sessions = context.RequestServices.GetRequiredService<TabSessions>();
+                    var actor = sessions.Identify(request);
+                    if (actor is null)
+                    {
+                        await Results.Problem(statusCode: 401, title: "Please sign in again.").ExecuteAsync(context);
+                        return;
+                    }
+                    context.Items[typeof(SessionUser)] = actor;
+                }
             }
             await next();
         });
+        app.UseRateLimiter();
+        app.MapAccountEndpoints();
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.MapGet("/health", async (QuoteStore store, CancellationToken ct) =>
             await store.Ready(ct) ? Results.Ok(new { status = "ready", database = "PostgreSQL" }) : Results.StatusCode(503));
-        app.MapGet("/api/me", (HttpContext c) => Who(c));
+        app.MapGet("/api/me", (HttpContext c) => Results.Ok(c.Items[typeof(SessionUser)]));
         app.MapGet("/api/quotes", (HttpContext c, QuoteStore db, CancellationToken ct) =>
             db.Find(Who(c), null, ct));
         app.MapGet("/api/quotes/{number:long}", async (long number, HttpContext c, QuoteStore db, CancellationToken ct) =>
@@ -161,7 +195,7 @@ public static class QuoteApi
         return app;
     }
 
-    private static Actor Who(HttpContext c) => (Actor)c.Items[typeof(Actor)]!;
+    private static Actor Who(HttpContext c) => ((SessionUser)c.Items[typeof(SessionUser)]!).AsActor();
     private static IResult Invalid(string reason) => Results.Problem(statusCode: 400, title: reason);
     private static IResult Denied() => Results.Problem(statusCode: 403, title: "This role cannot perform that action.");
     private static IResult Absent() => Results.Problem(statusCode: 404, title: "Quote unavailable.");

@@ -1480,27 +1480,7 @@ footer > div {
   }
 }
 
-.login {
-  width: min(540px, 100%);
-  margin-inline: auto;
-  position: relative;
-  box-shadow: 0 12px 40px #18385214;
-}
-.login h2 {
-  margin-bottom: 4px;
-}
-.login input {
-  font-size: 16px;
-}
-.login .field {
-  margin-top: 10px;
-}
-.login .btn {
-  width: 100%;
-}
-#accessForm .error:empty {
-  display: none;
-}
+
 .note,
 .customer,
 .route strong {
@@ -1510,7 +1490,99 @@ footer > div {
   header nav {
     justify-content: space-evenly;
   }
-  .login {
-    margin: 0 auto 30px;
+}
+
+/* Account entry shares the local Durban artwork with the move planner. */
+main:has(.arrival) {display: flex}
+.entry-head {padding-block: 12px}
+.arrival {
+  width: 100%;
+  background: var(--sky);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  overflow: hidden;
+}
+.arrival::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: url(assets/durban.png) no-repeat right bottom / 100% 100%;
+  top: auto;
+  height: auto;
+  aspect-ratio: 3;
+  max-width: 1850px;
+  margin-inline: auto;
+  left: 50%;
+  right: auto;
+  width: 102%;
+  max-height: 617px;
+  transform: translateX(-50%);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 13%);
+}
+.arrival-grid {
+  display: grid;
+  grid-template-columns: minmax(365px, 445px) 1fr;
+  gap: 5%;
+  align-items: center;
+  padding-block: clamp(34px,5vw,80px);
+  min-height: min(825px, 45vw);
+}
+.arrival-art {
+  grid-column: 2;
+  align-self: start;
+  padding-top: clamp(12px, 2.5vh, 38px);
+  font: bold clamp(2.9rem,4.35vw,4.4rem)/1.05 Man, sans-serif;
+  letter-spacing: -.056em;
+}
+.arrival-art em {display: block; color: var(--teal); font-style: normal}
+.login {
+  grid-row: 1;
+  border-radius: 22px;
+  box-shadow: 0 16px 52px #092f4e12;
+  padding: clamp(26px, 3vw, 40px);
+}
+.login h1 {font-size: clamp(1.95rem, 2.6vw, 2.25rem); line-height: 1.16}
+.login > .muted {margin: 9px 0 24px}
+.login .field {margin-top: 17px}
+.login .field > label {display: flex; align-items: center; gap: 9px}
+.login .field svg {width: 18px; height: 18px; color: var(--teal)}
+.login .field small, .sample-note {font-size: .85rem; font-weight: 400; color: var(--muted)}
+.sample-note {margin-top: 12px}
+.secret {position: relative}
+.secret input {padding-right: 66px}
+.secret button {position: absolute; right: 0; top: 0; height: 100%; padding-inline: 14px; align-items: center; font-size: .85rem}
+.login .btn {width: 100%; margin-top: 22px}
+.login .error {font-size: .93rem}
+.login .join {text-align: center; font-size: .94rem; margin-top: 19px}
+.login .invitation {border-top: 1px solid var(--border); padding-top: 18px; margin-top: 21px; text-align: center}
+.invitation button {gap: 8px; font-size: .91rem}
+.invitation svg {color: var(--teal)}
+.badge .username {max-width: min(17vw, 175px); overflow: hidden; text-overflow: ellipsis}
+.account-info {overflow-wrap: anywhere}
+@media(min-width: 1815px) {
+  .arrival::before {
+    mask-image: linear-gradient(to bottom, transparent, black 12%), linear-gradient(to left, transparent, black 5%, black 86%, transparent);
+    mask-composite: intersect;
   }
+}
+@media(max-width: 990px) {
+  .arrival-grid {grid-template-columns: 365px 1fr}
+  .arrival-art {font-size: 2.4rem}
+  .arrival::before {width: 100%}
+}
+@media(max-width: 810px) {
+  .arrival {align-items: start}
+  .arrival-grid {display:block; padding-block: clamp(152px,45vw,284px) 32px}
+  .arrival-art {display:none}
+  .arrival::before {inset: 0; width: 100%; max-height: none; aspect-ratio: auto; transform: none; background-position: right top; background-size: min(167%,1080px) auto; mask-image:linear-gradient(black min(44vw,274px),transparent min(55vw,360px))}
+  .login {max-width: 460px; margin-inline:auto; padding:clamp(20px,5.6vw,32px)}
+  .login .field {margin-top:14px}
+  .login .join {font-size: .88rem}
+  .entry-head {padding-block: 14px}
+  main:has(.arrival) ~ footer {font-size: .81rem}
+  main:has(.arrival) ~ footer span {max-width: 255px}
+  .login > .muted {margin-bottom: 18px}
+  .badge .username {max-width: 23vw}
 }

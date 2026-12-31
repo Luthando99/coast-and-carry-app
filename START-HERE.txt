@@ -1,0 +1,33 @@
+Coast & Carry M2 | Customer and mover sign-in
+Windows walkthrough
+
+1. Extract the whole ZIP to a new folder. Leave your M1.1 folder intact.
+2. Check that PostgreSQL is running and that the .NET 10 SDK is installed.
+3. In the folder containing this file, open PowerShell. Run one line at a time.
+
+.\Diagnose.cmd
+
+4. On a clean first setup, wait for CHECK PASSED. Then run the following.
+
+.\Start.cmd
+
+5. Each command may prompt for the local postgres administrator password.
+   Type it only at the hidden terminal prompt. Never send anyone your password,
+   your local settings file or the mover invitation.
+6. Keep the terminal open. Visit http://127.0.0.1:5188/
+7. Choose Create an account. Use a fictional name, a sample address such as
+   sam@example.com and a unique demo password of at least 12 characters.
+8. Try a sample move and request a quote. Choose Open mover tab.
+9. Choose I have a mover invitation. Register with a different address such
+   as desk@example.com, a different password and the current invitation.
+   The invitation is printed once at startup until a mover is registered.
+10. Offer a price. Return to the customer tab and choose View my request.
+    Sign out by selecting your name. Use email and password for later visits.
+
+M2 uses its own database coast_carry_m2_dev, role coast_carry_m2_app and
+local-m2.json settings file. M1.1 records remain in the old database.
+On future runs you can start directly with Start.cmd.
+
+If setup reports existing names or missing settings, read LOCAL_DEVELOPMENT.md
+before proceeding. Do not delete an existing database to retry.
+This is a local demo. No email, password reset, booking or payment is provided.
