@@ -1,6 +1,13 @@
 # Coast & Carry M2.1 verification
 
-**31 December 2026 · Linux · 76 integration checks and 6 Chromium checks passed**
+**31 December 2026 · Windows and Linux · 82 of 82 checks passed on each platform**
+
+Both local runs used the code in [`2870885`](https://github.com/Luthando99/coast-and-carry-app/commit/287088548798f3c51eb660b225761465e08dc068). Each suite created and removed its own temporary PostgreSQL database. The manual checks used the persistent demo database.
+
+| Platform | Integration checks | Chromium checks | Manual walkthrough |
+| --- | --- | --- | --- |
+| Windows | 76/76 | 6/6 | Existing M2 accounts, saved quote and customer privacy |
+| Linux | 76/76 | 6/6 | Registration, offer, acceptance, sign-in and customer privacy |
 
 ## M2.1 regressions
 
@@ -17,15 +24,23 @@ The [browser suite](tests/CoastCarry.Checks/browser.cjs) runs against a separate
 | B5 · Connection failure | The tab stayed signed out and showed a warning when the server could not confirm logout. |
 | B6 · Name length | The form rejected one and 49 code points before sending a request and preserved a 48-letter name. |
 
-## Original M2 baseline
-
-All 71 original checks passed on Windows and Linux. The Windows results below cover M2. The expanded M2.1 suite was run on Linux.
-
-After an application restart, Sam and the mover had to sign in again. Both could still see the accepted **R3 800** offer. A second customer who knew the reference could see neither the offer nor Sam’s details.
-
 ## Windows walkthrough
 
-The following observations come from the local Windows run in Chrome and Windows PowerShell 5.1. All names and move details are fictional.
+### M2.1 with existing accounts
+
+The Windows run used PowerShell 5.1, Node.js 24.24.0, npm 11.21.3 and Playwright 1.62.1. The [integration checks](LOCAL_DEVELOPMENT.md#running-the-checks) and all six [browser checks](LOCAL_DEVELOPMENT.md#browser-regressions) passed. Both runs reported successful database cleanup.
+
+After the automated checks, we started M2.1 with `.\Start.cmd` and signed in to the existing M2 accounts in three separate Chrome tabs. All names and move details are fictional.
+
+| Account | What we verified |
+| --- | --- |
+| Sam Demo | **My quotes** still showed **CC-1001** as **Accepted** at **R3 800** for five items from Durban to Johannesburg on 14 January 2027. |
+| Coast & Carry Movers | **Mover desk** showed the same reference, status and amount. Refreshing Sam’s tab kept Sam signed in. |
+| Jamie Demo | **My quotes** was empty. Opening `/#quotes/CC-1001` in Jamie’s tab showed **Request unavailable**. No customer details, route or price appeared. |
+
+### Original M2 baseline
+
+The original 71 checks passed on Windows and Linux. This earlier Windows walkthrough covers the first setup, the original offer and the restart test.
 
 | Step | What happened |
 | --- | --- |
