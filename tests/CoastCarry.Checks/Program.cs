@@ -1,12 +1,15 @@
+using System.Diagnostics;
 using System.Net;
-using System.Security.Cryptography;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using CoastCarry.Api;
 using CoastCarry.Api.Domain;
 using Microsoft.AspNetCore.Builder;
 using Npgsql;
 
 // The tests run a real Kestrel server and exercise the same static files as the app.
+if (args is not ([] or ["--browser"]))
+    throw new ArgumentException("Use --browser for Chromium or omit it for the API checks.");
 var apiRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/CoastCarry.Api"));
 if (!File.Exists(Path.Combine(apiRoot, "wwwroot", "index.html")))
     throw new InvalidOperationException("Run the checks in the unpacked source tree.");
@@ -24,6 +27,26 @@ int checks = 0;
 try
 {
     var access = new MoverSetup();
+    if (args is ["--browser"])
+    {
+        // Launch a separate Kestrel instance on a random port, never the local demo.
+        await using var browserApp = await QuoteApi.Create(credentials.ConnectionString, access, 0);
+        await browserApp.StartAsync();
+        var script = Path.Combine(apiRoot, "../../tests/CoastCarry.Checks/browser.cjs");
+        var options = new ProcessStartInfo("node")
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            ArgumentList = { script, browserApp.Urls.Single() }
+        };
+        using var node = Process.Start(options) ?? throw new InvalidOperationException("Could not start Node.js.");
+        await node.StandardInput.WriteLineAsync(access.Invitation);
+        node.StandardInput.Close();
+        await node.WaitForExitAsync();
+        await browserApp.StopAsync();
+        if (node.ExitCode != 0) throw new Exception("Browser regression checks failed.");
+        return;
+    }
     var clock = new ManualClock();
     string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
     var customerA = new Registration("Customer A", "A@example.com", password);
@@ -197,6 +220,33 @@ try
         var q = (await a.GetFromJsonAsync<Quote>(path))!;
         Check(q.Status == "Accepted" && q.Offer?.Amount == 3800 && q.QuotedAt.HasValue && q.DecidedAt.HasValue,
             "Final decision and quote survive API restart");
+        // PostgreSQL length(text) counts code points. A supplementary letter uses two UTF-16 units.
+        using var names = Client(restarted);
+        var sample = customerA with { Email = "names@example.com" };
+        var invalidNames = new[]
+        {
+            (" 𐐀 ", "One supplementary letter"),
+            ("💜", "One emoji"),
+            (new string('A', 48) + "𐐀", "A name longer than 48 code points")
+        };
+        foreach (var (displayName, reason) in invalidNames)
+        {
+            using var rejected = await names.PostAsJsonAsync(register, sample with { DisplayName = displayName });
+            Check(rejected.StatusCode == HttpStatusCode.BadRequest &&
+                (await rejected.Content.ReadAsStringAsync()).Contains("Enter a name between 2 and 48 characters.") &&
+                !rejected.Headers.Contains("Set-Cookie"), $"{reason} returns 400 without a session");
+        }
+        foreach (var length in new[] { 2, 48 })
+        {
+            var valid = string.Concat(Enumerable.Repeat("𐐀", length));
+            using var accepted = await names.PostAsJsonAsync(register, sample with
+            {
+                DisplayName = $" {valid} ", Email = $"user{length}@example.com"
+            });
+            Check(accepted.StatusCode == HttpStatusCode.Created &&
+                (await accepted.Content.ReadFromJsonAsync<SignedIn>())!.User.DisplayName == valid,
+                $"Name with {length} supplementary letters registers intact after trimming");
+        }
         clock.Advance(TimeSpan.FromHours(8));
         Check(await Get(a, me) == 401 && await Get(returningMover, path) == 401, "Eight-hour session limit");
         int status = 0;

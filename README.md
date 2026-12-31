@@ -8,7 +8,7 @@ A customer is moving from Durban to Johannesburg. The sofa is on the third floor
 
 Coast & Carry collects the route, inventory and access details in a four-step form. The mover gets a private estimate, sets a price and explains what it covers. The customer can accept or decline, and both sides can see the decision under the same reference.
 
-**Local demo · M2 account sign-in** · [71 of 71 checks passed](M2-CHECKS.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
+**Local demo · M2.1** · [76 integration checks and 6 browser checks passed](M2-CHECKS.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
 
 ## Customer and mover sign-in
 
@@ -16,7 +16,7 @@ A customer creates an account to keep their quotes together. The first mover use
 
 In the [Windows walkthrough](M2-CHECKS.md#windows-walkthrough), Sam signed back in after a restart and found the accepted **R3 800** quote. When Jamie opened the same link, the app showed **Request unavailable** and kept Sam’s details private.
 
-[Open the M2 setup guide](LOCAL_DEVELOPMENT.md) · [See all 71 checks on Windows and Linux](M2-CHECKS.md)
+[Open the M2 setup guide](LOCAL_DEVELOPMENT.md) · [Review the sign-in and quote tests](M2-CHECKS.md)
 
 ![Coast and Carry sign-in screen with the Durban waterfront and a moving truck](docs/images/07-sign-in.jpg)
 
@@ -55,6 +55,7 @@ In the [M1.1 walkthrough of CC-1001](VERIFICATION.md#windows-walkthrough), the m
 
 ## How the app handles competing requests
 
+- **A mover switches requests.** The previous form stops accepting input while the next request loads. Offers and decisions must match the quote shown on screen.
 - **A customer clicks twice.** A unique key pairs the customer with a request ID. Retrying the same move returns the first quote. Changing the details under that ID returns HTTP 409.
 - **Two offers arrive together.** The database allows an offer only while the request is still open. One update succeeds and the other reports a conflict.
 - **Two tabs send opposite decisions.** The database checks the owner and current status in the same update. The first successful decision is final.
@@ -69,7 +70,7 @@ Use the .NET 10 SDK and a local PostgreSQL development server. The first depende
 2. Run `./Start.cmd`. Enter the local PostgreSQL administrator password only at the hidden setup prompt. Keep the terminal private.
 3. Go to [Coast & Carry M2](http://127.0.0.1:5188/). Select **Create an account**, use fictional details and choose a unique demo password. Try a sample move and submit the quote.
 4. Select **Open mover tab**, then **I have a mover invitation**. Use a different fictional email and the invitation printed at startup. The mover can offer a price. Return to the customer tab to review the offer.
-5. To run the automated checks, stop the app and run `./Start.cmd check`. See [local development](LOCAL_DEVELOPMENT.md) for details.
+5. To run the 76 integration checks, stop the app and run `./Start.cmd check`. The [six browser checks](LOCAL_DEVELOPMENT.md#browser-regressions) run separately.
 
 ## Code guide
 

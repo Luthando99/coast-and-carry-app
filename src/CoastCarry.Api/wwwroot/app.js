@@ -54,17 +54,18 @@ function selectSession(value) {
     else sessionStorage.removeItem(sessionKey);
   } catch {}
 }
-async function api(url, body) {
+async function api(url, body, { session = sessionId, keepalive = false } = {}) {
   let result;
   try {
     const headers = { 'X-Coast-Client': 'web' };
-    if (sessionId) headers['X-Coast-Session'] = sessionId;
+    if (session) headers['X-Coast-Session'] = session;
     if (body) headers['Content-Type'] = 'application/json';
     result = await fetch('/api/' + url, {
       headers,
       method: body ? 'POST' : 'GET',
       body: body ? JSON.stringify(body) : undefined,
       cache: 'no-store',
+      keepalive,
     });
   } catch {
     throw new Error('The local API is offline. Check the terminal and try again.');
@@ -83,8 +84,11 @@ function startScreen(message = '', mode = 'login') {
   ++loadId;
   if ($('#dialog').open) $('#dialog').close();
   $('#dialog').replaceChildren();
+  delete $('#dialog').dataset.quote;
   clearTimeout(expiryTimer);
   $('#notice').hidden = true;
+  $('#notice').textContent = '';
+  $('#main').inert = false;
   selectSession('');
   person = null;
   view = '';
@@ -112,7 +116,7 @@ function startScreen(message = '', mode = 'login') {
           <h1>${heading}</h1>
           <p class="muted">${lead}</p>
           ${signup ? `<label class="field"><span>${icon('UserRound')} Name</span>
-            <input name="displayName" autocomplete="name" placeholder="Your name" minlength="2" maxlength="48" required></label>` : ''}
+            <input name="displayName" autocomplete="name" placeholder="Your name" required></label>` : ''}
           <label class="field"><span>${icon('Mail')} Email address</span>
             <input name="email" type="email" autocomplete="username" placeholder="you@example.com" maxlength="254" required></label>
           <div class="field">
@@ -149,6 +153,16 @@ async function signIn(form) {
   try {
     if (form) {
       const values = Object.fromEntries(new FormData(form));
+      if (values.displayName !== undefined) {
+        // HTML length attributes count UTF-16 units. The database counts code points.
+        values.displayName = values.displayName.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+        const length = [...values.displayName].length;
+        if (length < 2 || length > 48 || /\p{Cc}/u.test(values.displayName)) {
+          showError('Enter a name between 2 and 48 characters.');
+          form.elements.displayName.focus();
+          return;
+        }
+      }
       form.inert = true;
       const action = form.dataset.mode === 'login' ? 'login' : 'register';
       const result = await api('auth/' + action, values);
@@ -174,18 +188,18 @@ async function signIn(form) {
   }
 }
 async function signOut() {
-  busy = true;
-  let message = '';
+  // Forget the session synchronously, even if the tab reloads during revocation.
+  const session = sessionId;
+  startScreen();
+  history.replaceState(null, '', '/');
+  $('#main').focus();
+  const error = $('#accessForm .error');
   try {
-    await api('auth/logout', {});
+    await api('auth/logout', {}, { session, keepalive: true });
   } catch (err) {
-    if (err.status !== 401)
-      message = 'This tab is signed out. Server logout could not be confirmed. Restart the local app to end all sessions.';
-  } finally {
-    busy = false;
-    history.replaceState(null, '', '/');
-    startScreen(message);
-    $('#main').focus();
+    // A late response must never reset a newer sign-in or replace its feedback.
+    if (err.status !== 401 && error.isConnected && !error.textContent && !busy)
+      error.textContent = 'This tab is signed out. Server logout could not be confirmed. Restart the local app to end all sessions.';
   }
 }
 const logo =
@@ -665,7 +679,7 @@ function results() {
 function pricing(r) {
   const q = r.estimate;
   return (
-    '<form id="priceForm" class="panel stack"><h2>Prepare a quote</h2><p class="small">Illustrative rates for this demo. Adjust the total to reflect the move.</p>' +
+    '<form id="priceForm" data-quote="' + e(r.id) + '" class="panel stack"><h2>Prepare a quote</h2><p class="small">Illustrative rates for this demo. Adjust the total to reflect the move.</p>' +
     facts([
       ['Route', rand(q.route)],
       ['Inventory', rand(q.load)],
@@ -717,6 +731,7 @@ function response(r) {
 }
 function detail(r) {
   if (!r) return missing();
+  data.detail = r;
   const d = r.d,
     desk = view === 'desk';
   $('#main').innerHTML =
@@ -758,8 +773,10 @@ function detail(r) {
     (desk && r.status === 'Requested' ? pricing(r) : response(r)) +
     '</div></section>';
 }
-function current() {
-  return data.list.find((r) => r.id === location.hash.split('/')[1]);
+function displayedQuote() {
+  // The URL can change before hashchange runs. Never select an action target from it.
+  const r = data.detail;
+  return r && location.hash === '#' + view + '/' + r.id ? r : null;
 }
 
 async function save(endpoint, body, onSuccess) {
@@ -782,9 +799,9 @@ async function save(endpoint, body, onSuccess) {
     if (form) form.inert = false;
   }
 }
-function transition(next, offer) {
-  const r = current();
-  if (!r) return;
+function transition(quoteId, next, offer) {
+  const r = displayedQuote();
+  if (!r || r.id !== quoteId) return;
   const quoting = next === 'Quoted';
   return save(
     'quotes/' + r.number + (quoting ? '/offer' : '/decision'),
@@ -801,27 +818,32 @@ async function render() {
   if (!person) return;
   const generation = ++loadId;
   if ($('#dialog').open) $('#dialog').close();
-  const [where, id] = location.hash.slice(1).split('/');
+  data.detail = null;
+  const main = $('#main');
+  main.inert = true;
+  const route = location.hash;
+  const [where, id] = route.slice(1).split('/');
   const last = view;
   view = person.isMover ? 'desk' : ['quotes', 'sent'].includes(where) ? where : 'plan';
-  const target = view === where ? id : undefined;
+  const target = view === where && route === '#' + where + '/' + id ? id : undefined;
   if (last !== view) {
     filter = '';
     search = '';
   }
   try {
     const quotes = await api('quotes');
-    if (generation !== loadId) return;
+    if (generation !== loadId || route !== location.hash) return;
     data.list = quotes.map((r) => ({
       ...r,
       d: r.move,
       created: new Date(Date.parse(r.createdAt) + 7200000).toISOString().slice(0, 10),
     }));
   } catch (err) {
-    if (generation !== loadId) return;
+    if (generation !== loadId || route !== location.hash) return;
     if (err.status === 401) return startScreen(err.message);
     header();
-    $('#main').innerHTML =
+    main.inert = false;
+    main.innerHTML =
       '<div class="wide page"><section class="panel stack"><h2>Could not load quotes</h2><p>' +
       e(err.message) +
       '</p>' +
@@ -831,17 +853,20 @@ async function render() {
   }
   header();
   window.scrollTo(0, 0);
+  main.inert = false;
+  const quote = data.list.find((r) => r.id === target);
   if (view === 'plan') home();
-  else if (view === 'sent') sent(current());
-  else if (target) detail(current());
+  else if (view === 'sent') sent(quote);
+  else if (target) detail(quote);
   else indexPage();
   document.title =
     { plan: 'Plan a move', desk: 'Mover desk', quotes: 'My quotes', sent: 'Quote requested' }[view] +
     ' | Coast & Carry';
   $('#main').focus({ preventScroll: true });
 }
-function modal(title, html, action = 'close', caption = 'Got it', destructive = false) {
+function modal(title, html, action = 'close', caption = 'Got it', destructive = false, quoteId = '') {
   const dialog = $('#dialog');
+  dialog.dataset.quote = quoteId;
   dialog.innerHTML =
     '<div class="split"><h2 id="dialogTitle">' +
     title +
@@ -878,9 +903,10 @@ function confirmReplacement(action) {
 }
 function act(action) {
   if (busy) return;
+  if ((action === 'yes' || action === 'no') && !$('#dialog').open) return;
   if (action !== 'close' && $('#dialog').open) $('#dialog').close();
   const d = getDraft();
-  const r = current();
+  const r = displayedQuote();
   if (/^step[0-3]$/.test(action)) return editStep(Number(action.slice(-1)));
   if (/^(add|sub)-/.test(action)) {
     const [op, key] = action.split('-'),
@@ -983,15 +1009,16 @@ function act(action) {
           action === 'accept' ? 'yes' : 'no',
           action === 'accept' ? 'Accept quote' : 'Decline quote',
           action === 'decline',
+          r.id,
         );
       return;
     case 'yes':
-      return transition('Accepted');
     case 'no':
-      return transition('Declined');
+      return transition($('#dialog').dataset.quote, action === 'yes' ? 'Accepted' : 'Declined');
     case 'reuse':
       return confirmReplacement('doReuse');
     case 'doReuse':
+      if (!r) return;
       return replaceWith({
         ...structuredCloneSafe(r.d),
         date: r.d.date >= MOVES.today() ? r.d.date : '',
@@ -1029,11 +1056,12 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('submit', (ev) => {
   ev.preventDefault();
+  if ($('#main').inert || !$('#main').contains(ev.target)) return;
   if (ev.target.id === 'accessForm') return signIn(ev.target);
   if (ev.target.id === 'moveForm') return submitRequest();
   if (ev.target.id === 'priceForm') {
     const values = new FormData(ev.target);
-    transition('Quoted', {
+    transition(ev.target.dataset.quote, 'Quoted', {
       amount: Number(values.get('amount')),
       comment: values.get('comment').trim(),
     });

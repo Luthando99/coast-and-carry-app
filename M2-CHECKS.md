@@ -1,6 +1,25 @@
-# Coast & Carry M2 verification
+# Coast & Carry M2.1 verification
 
-**31 December 2026 · All 71 integration checks passed on both Windows and Linux**
+**31 December 2026 · Linux · 76 integration checks and 6 Chromium checks passed**
+
+## M2.1 regressions
+
+The [API suite](tests/CoastCarry.Checks/Program.cs) keeps the original 71 checks and adds five name validation cases. A single supplementary letter, one emoji and an overlong name each return HTTP 400 without creating a session. Names with 2 and 48 supplementary letters round-trip intact.
+
+The [browser suite](tests/CoastCarry.Checks/browser.cjs) runs against a separate disposable PostgreSQL database. It delays requests in Chromium to exercise the timing of real form submissions.
+
+| Check | Observed result |
+| --- | --- |
+| B1 · Mover navigation | After two Back actions with both loads delayed, the old form submitted nothing. A fresh R4 000 offer and note reached only the second customer. The first request remained open. |
+| B2 · Customer decision | Switching between two priced quotes invalidated an old confirmation. A new confirmation accepted the intended offer. |
+| B3 · Reload during sign-out | The desk and stored session selector disappeared before the logout request completed. Reloading kept the mover signed out and the customer signed in. |
+| B4 · Sign in again | A delayed logout completed for the old session. The new login survived a refresh. |
+| B5 · Connection failure | The tab stayed signed out and showed a warning when the server could not confirm logout. |
+| B6 · Name length | The form rejected one and 49 code points before sending a request and preserved a 48-letter name. |
+
+## Original M2 baseline
+
+All 71 original checks passed on Windows and Linux. The Windows results below cover M2. The expanded M2.1 suite was run on Linux.
 
 After an application restart, Sam and the mover had to sign in again. Both could still see the accepted **R3 800** offer. A second customer who knew the reference could see neither the offer nor Sam’s details.
 
@@ -28,15 +47,15 @@ The source built with .NET SDK 10.0.405 on Linux with zero warnings and errors. 
 - The M1.1 baseline passed all 41 checks before the account changes.
 - The expanded suite covers registration, sign-in, mover invitation handling, role enforcement, session expiry and revocation, request validation, pricing and competing decisions.
 - A Chromium walkthrough exercised customer registration, invitation-based mover setup, a R3 800 offer and acceptance in separate tabs. Both tabs retained the decision on refresh. A second customer could not view the quote. The original customer signed out, tried a wrong password and signed back in to recover the quote.
-- The sign-in, customer registration and mover registration layouts were checked for horizontal overflow at 11 widths from 320 to 1 920 pixels. These were browser viewport checks on Linux.
+- The original M2 sign-in, customer registration and mover registration layouts were checked for horizontal overflow at 11 widths from 320 to 1 920 pixels. These were browser viewport checks on Linux.
 
 ## Repeat the checks
 
-From the extracted root run `./Start.cmd check` in PowerShell after first setup. The console suite creates and removes a disposable PostgreSQL database. For the browser steps, follow [the two-tab walkthrough](LOCAL_DEVELOPMENT.md#try-both-sides-in-two-tabs). The console suite is separate from the browser walkthrough.
+From the extracted root run `./Start.cmd check` in PowerShell after first setup. The console suite creates and removes a disposable PostgreSQL database. For the browser steps, follow [the two-tab walkthrough](LOCAL_DEVELOPMENT.md#try-both-sides-in-two-tabs). Run the [automated browser checks](LOCAL_DEVELOPMENT.md#browser-regressions) separately.
 
 ## Integration results
 
-The following output comes from the Linux run of the packaged source. The Windows run reported the same final count. These checks cover the local demo. They do not establish production readiness.
+The M2.1 Linux run produced the following output. These results cover the local portfolio demo.
 
 ```text
 PASS 01  Fresh setup offers mover enrolment
@@ -108,8 +127,13 @@ PASS 66  /api/auth/login returns the expected role and protected cookie
 PASS 67  Mover role survives restart
 PASS 68  Restart cannot create a second mover
 PASS 69  Final decision and quote survive API restart
-PASS 70  Eight-hour session limit
-PASS 71  Account requests are rate limited
+PASS 70  One supplementary letter returns 400 without a session
+PASS 71  One emoji returns 400 without a session
+PASS 72  A name longer than 48 code points returns 400 without a session
+PASS 73  Name with 2 supplementary letters registers intact after trimming
+PASS 74  Name with 48 supplementary letters registers intact after trimming
+PASS 75  Eight-hour session limit
+PASS 76  Account requests are rate limited
 Removed the temporary test database.
-71 checks passed.
+76 checks passed.
 ```

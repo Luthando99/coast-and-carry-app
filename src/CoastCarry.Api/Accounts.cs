@@ -52,7 +52,8 @@ public static class Accounts
         MoverSetup mover, TabSessions sessions, CancellationToken ct)
     {
         var name = input.DisplayName?.Trim();
-        if (name is not { Length: >= 2 and <= 48 } || name.Any(char.IsControl))
+        // Match PostgreSQL length(text), including letters outside the BMP.
+        if (name is null || name.EnumerateRunes().Count() is < 2 or > 48 || name.Any(char.IsControl))
             return Results.Problem(statusCode: 400, title: "Enter a name between 2 and 48 characters.");
         if (Address(input.Email) is not { } email)
             return Results.Problem(statusCode: 400, title: "Enter a valid email address.");

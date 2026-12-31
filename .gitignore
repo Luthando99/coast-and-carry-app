@@ -18,5 +18,6 @@ local-v1.json
 local-m2.json
 *.zip
 TestResults/
+node_modules/
 .DS_Store
 Thumbs.db

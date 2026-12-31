@@ -55,7 +55,7 @@ Sign in with the same email and password after a restart. The API chooses the ro
 
 To repeat the [Windows restart test](M2-CHECKS.md#windows-walkthrough), leave both accounts signed in. Stop the app with Ctrl+C and restart it with `.\Start.cmd`. Refresh both tabs. Each person should have to sign in again. Check the reference, price and status in both workspaces. The mover can use the existing account without another invitation.
 
-Select your name in the header to sign out. Open a fresh tab for each account. Duplicating a tab can copy its session selector, so use **Open mover tab** or a new tab. Signing out ends that session on the server. Closing a tab does not explicitly sign you out. The server expires sessions after eight hours or on restart. Use separate browser profiles on a shared machine.
+Select your name in the header to sign out. Open a fresh tab for each account. Duplicating a tab can copy its session selector, so use **Open mover tab** or a new tab. Signing out clears the tab immediately and asks the server to revoke that session. If the request cannot reach the server, restarting the demo ends all remaining sessions. Closing a tab does not explicitly sign you out. The server expires sessions after eight hours or on restart. Use separate browser profiles on a shared machine.
 
 ## Running the checks
 
@@ -65,7 +65,7 @@ After first setup, Ctrl+C stops the running app. From the same folder run the fo
 .\Start.cmd check
 ```
 
-The checks request the local postgres password to create a uniquely named `coast_carry_check_…` database owned by the app role. The check runner starts the API on temporary loopback ports and exercises the endpoints against real PostgreSQL. It drops only that generated test database in a finally block. It leaves the development records alone. Let it finish before closing the terminal. Expected final line is **71 checks passed.** See [the verification record](M2-CHECKS.md).
+The checks request the local postgres password to create a uniquely named `coast_carry_check_…` database owned by the app role. The check runner starts the API on temporary loopback ports and exercises the endpoints against real PostgreSQL. It drops only that generated test database in a finally block. It leaves the development records alone. Let it finish before closing the terminal. The expected final line is **76 checks passed.** See [the verification record](M2-CHECKS.md).
 
 For Linux, macOS or a manual launch, run these commands from the extracted project root. The first two start the app. Use the last one separately to run the checks.
 
@@ -74,6 +74,21 @@ dotnet restore CoastCarry.slnx --locked-mode
 dotnet run --no-restore --project src/CoastCarry.Api
 dotnet run --no-restore --project tests/CoastCarry.Checks
 ```
+
+## Browser regressions
+
+These six checks use Playwright and Chromium. The normal demo and `Start.cmd check` work without Node.js. For the browser suite, use Node.js 22 or 24 with npm. After the first database setup, run these commands from the project root. The first two install test tools and only need to run once.
+
+```sh
+npm install --prefix tests/CoastCarry.Checks --no-save --package-lock=false playwright@1.62.1
+node tests/CoastCarry.Checks/node_modules/playwright/cli.js install chromium
+dotnet restore CoastCarry.slnx --locked-mode
+dotnet run --no-restore --project tests/CoastCarry.Checks -- --browser
+```
+
+If Chromium is already installed, you can point `COAST_TEST_CHROMIUM` at its executable and skip the browser download. On Windows, use `npm.cmd` if PowerShell blocks the npm script.
+
+The .NET runner prompts for the local postgres password and starts a temporary server on a random loopback port. It creates a separate test database, passes a temporary mover invitation to the [browser suite](tests/CoastCarry.Checks/browser.cjs) and removes the database when the run finishes. The browser uses generated passwords and fictional customers. Expect **6 browser checks passed.** followed by the database cleanup message.
 
 ## How the code fits together
 
@@ -95,7 +110,7 @@ A reference such as CC-1001 uses the numeric path segment 1001. Send JSON in POS
 | --- | --- | --- | --- |
 | GET | /health | Local | Checks the database schema. |
 | GET | /api/auth/setup | Local | Returns whether the mover invitation is still needed. |
-| POST | /api/auth/register | Local | Takes displayName, email and password. A mover also provides the invitation. Returns 201 or 409 on conflict. |
+| POST | /api/auth/register | Local | Takes displayName, email and password. A mover also provides the invitation. The trimmed name must contain 2–48 Unicode code points and no control characters. Returns 400 for invalid input, 201 on success or 409 on conflict. |
 | POST | /api/auth/login | Local | Takes email and password. Returns the user and session selector on success. |
 | POST | /api/auth/logout | Both | Ends only the current session and clears its cookie. |
 | GET | /api/me | Both | Returns account ID, display name, email, mover flag and expiry. |
