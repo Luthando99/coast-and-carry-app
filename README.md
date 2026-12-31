@@ -1,14 +1,25 @@
 # Coast & Carry
 
-![Coast & Carry — Moving made simple. Request, price and track moving quotes in one place. A teal moving truck overlooks the Durban beachfront.](docs/images/coast-and-carry-banner.png)
+[![Coast & Carry — Moving made simple. Request, price and track moving quotes in one place. A teal moving truck overlooks the Durban beachfront.](docs/images/coast-and-carry-banner.png)](#watch-the-demo)
 
-**A moving quotation app for South Africa** · Luthando Mtolo
+**A moving quotation app for South Africa** · Luthando Mtolo · [Watch the 54-second demo](#watch-the-demo)
 
 A customer is moving from Durban to Johannesburg. The sofa is on the third floor, there’s no lift and the entrance is around the back. The customer also wants help packing and assembling furniture. How much will the move cost, and what will the price cover?
 
 Coast & Carry collects the route, inventory and access details in a four-step form. The mover gets a private estimate, sets a price and explains what it covers. The customer can accept or decline, and both sides can see the decision under the same reference.
 
 **Local demo · Milestone 1.1** · [41 of 41 checks passed](VERIFICATION.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
+
+## Watch the demo
+
+**54 seconds** · [Download the MP4 with sound](https://raw.githubusercontent.com/Luthando99/coast-and-carry-app/main/docs/video/Coast-and-Carry-Demo.mp4) (1080p, 9.3 MB) · [View six screenshots](#one-move-two-views)
+
+<details open>
+<summary>Silent walkthrough · From request to acceptance</summary>
+
+[![Sam requests a move from Durban to Johannesburg, the mover prices three flights of stairs and Sam accepts the R5 930 quote.](docs/video/Coast-and-Carry-Demo.webp)](https://raw.githubusercontent.com/Luthando99/coast-and-carry-app/main/docs/video/Coast-and-Carry-Demo.mp4)
+
+</details>
 
 ## One move, two views
 
