@@ -1,4 +1,5 @@
-using System.Net.Http.Headers;
+using System.Net;
+using System.Security.Cryptography;
 using System.Net.Http.Json;
 using CoastCarry.Api;
 using CoastCarry.Api.Domain;
@@ -12,17 +13,27 @@ if (!File.Exists(Path.Combine(apiRoot, "wwwroot", "index.html")))
 Directory.SetCurrentDirectory(apiRoot);
 var credentials = new NpgsqlConnectionStringBuilder(await LocalSetup.Configure());
 var name = "coast_carry_check_" + Guid.NewGuid().ToString("N");
-Console.WriteLine("Creating an isolated test database. Nothing is inserted in coast_carry_dev.");
+Console.WriteLine("Creating an isolated test database. Nothing is inserted in coast_carry_m2_dev.");
 await using var admin = new NpgsqlConnection(LocalSetup.Connection(credentials.Port, "postgres",
     "postgres", LocalSetup.Password()));
 await admin.OpenAsync();
-await using var create = new NpgsqlCommand($"CREATE DATABASE {name} OWNER coast_carry_app", admin);
+await using var create = new NpgsqlCommand($"CREATE DATABASE {name} OWNER coast_carry_m2_app", admin);
 await create.ExecuteNonQueryAsync();
 credentials.Database = name;
 int checks = 0;
 try
 {
-    var access = new LocalAccess();
+    var access = new MoverSetup();
+    var clock = new ManualClock();
+    string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
+    var customerA = new Registration("Customer A", "A@example.com", password);
+    var customerB = new Registration("Customer B", "b@example.com", password);
+    var desk = new Registration("Mover", "desk@example.com", password, access.Invitation);
+    var cookies = new CookieContainer();
+    string oldSession;
+    const string register = "/api/auth/register";
+    const string login = "/api/auth/login";
+    const string logout = "/api/auth/logout";
     var example = new Move("Durban", "Johannesburg", "Berea", "Melville", Rates.Today.AddDays(14),
         "3 flights of stairs", "Ground floor", "Third floor. No lift.", new() { ["sofa"] = 1, ["box"] = 4 },
         [], "Sam Demo", "000 000 0000", "sam@example.com");
@@ -30,16 +41,65 @@ try
     const string quotes = "/api/quotes";
     const string me = "/api/me";
     string path;
-    await using (var app = await QuoteApi.Create(credentials.ConnectionString, access, 0))
+    await using (var app = await QuoteApi.Create(credentials.ConnectionString, access, 0, clock))
     {
         await app.StartAsync();
-        using var anonymous = Client(app, null);
-        using var a = Client(app, access.For("Customer A"));
-        using var b = Client(app, access.For("Customer B"));
-        using var mover = Client(app, access.For("Mover"));
+        using var anonymous = Client(app);
+        using var a = Client(app, cookies);
+        using var b = Client(app, cookies);
+        using var mover = Client(app, cookies);
+        Check((await anonymous.GetStringAsync("/api/auth/setup")) == """{"needsMover":true}""",
+            "Fresh setup offers mover enrolment");
+        Check(await Post(anonymous, register, customerA with { Password = "short" }) == 400, "Short password rejected");
+        Check(await Post(anonymous, register, customerA with { Email = "invalid" }) == 400, "Invalid email rejected");
+        Check(await Post(anonymous, register, new { customerA.DisplayName, customerA.Email, password, isMover = true }) == 400,
+            "Registration does not take a role");
+        Check(await Post(anonymous, register, desk with { Invitation = "wrong" }) == 403,
+            "A mover needs the invitation");
+        using (var crossOrigin = Client(app))
+        {
+            crossOrigin.DefaultRequestHeaders.Add("Origin", "https://example.invalid");
+            Check(await Post(crossOrigin, register, customerA) == 403, "Different origin refused");
+        }
+        using (var ordinaryForm = Client(app))
+        {
+            ordinaryForm.DefaultRequestHeaders.Remove("X-Coast-Client");
+            Check(await Post(ordinaryForm, register, customerA) == 403, "API requires the application header");
+        }
+        oldSession = await Enter(a, register, customerA, false);
+        Check(await Post(anonymous, register, customerA with { Email = " a@EXAMPLE.com " }) == 409,
+            "Email uniqueness ignores case and outer spaces");
+        await Enter(b, register, customerB, false);
+        await Enter(mover, register, desk, true);
+        Check((await anonymous.GetStringAsync("/api/auth/setup")) == """{"needsMover":false}""",
+            "Mover setup closes after registration");
+        Check(await Post(anonymous, register, desk with { Email = "second@example.com" }) == 409,
+            "One enrolment only for the mover desk");
+        Check(await Post(anonymous, login, new Credentials(customerA.Email, password + "x")) == 401,
+            "Incorrect password denied");
+        Check(await Post(anonymous, login, new Credentials("unknown@example.com", password)) == 401,
+            "Unknown email denied");
+        using (var alone = Client(app))
+        {
+            alone.DefaultRequestHeaders.Add("X-Coast-Session", oldSession);
+            Check(await Get(alone, me) == 401, "Selector alone is not a session");
+        }
+        using (var missing = Client(app, cookies))
+            Check(await Get(missing, me) == 401, "Tabs require a selector as well as cookies");
+        await using (var connection = new NpgsqlConnection(credentials.ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var db = new NpgsqlCommand("""
+                SELECT count(*) = 3 AND count(DISTINCT password_hash) = 3
+                    AND bool_and(password_hash <> @password) AND count(*) FILTER (WHERE is_mover) = 1
+                FROM public.accounts
+                """, connection);
+            db.Parameters.AddWithValue("password", password);
+            Check(await db.ExecuteScalarAsync() is true, "Unique password hashes and one mover in PostgreSQL");
+        }
         Check((await anonymous.GetStringAsync("/health")).Contains("ready"), "Health reads PostgreSQL");
         Check((await anonymous.GetStringAsync("/")).Contains("Coast &amp; Carry"), "App serves the quote form");
-        Check(await Get(anonymous, quotes) == 401, "Requests require a valid code");
+        Check(await Get(anonymous, quotes) == 401, "Requests require a valid session");
         Check((await b.GetStringAsync(me)).Contains("Customer B"), "Identity comes from the server");
         Check(await Post(mover, quotes, request) == 403, "A mover cannot submit as a customer");
         Check(await Post(a, quotes, new { request.RequestId, request.Move, amount = 1 }) == 400, "Client-supplied price rejected");
@@ -98,18 +158,51 @@ try
         Check(await Post(mover, thirdPath + "/offer", new Offer(3450)) == 200 &&
               await Post(b, thirdPath + "/decision", new Decision("Declined")) == 200 &&
               (await mover.GetFromJsonAsync<Quote>(thirdPath))!.Status == "Declined", "Decline visible to mover");
+        using (var otherSession = Client(app))
+        {
+            await Enter(otherSession, login, new Credentials("a@EXAMPLE.COM", password), false);
+            var original = (await otherSession.GetFromJsonAsync<Actor>(me))!;
+            Check(original.Id == (await a.GetFromJsonAsync<Actor>(me))!.Id &&
+                await Get(otherSession, path) == 200, "Re-login restores the same owner");
+            Check(await Post(otherSession, logout, new { }) == 200 && await Get(otherSession, me) == 401,
+                "Logout clears the session");
+            Check(await Get(a, me) == 200 && await Get(mover, me) == 200, "Signing out leaves other sessions usable");
+        }
+        // Copy the cookie before logout to check server-side invalidation independently.
+        using (var past = Client(app))
+        {
+            var session = b.DefaultRequestHeaders.GetValues("X-Coast-Session").Single();
+            past.DefaultRequestHeaders.Add("X-Coast-Session", session);
+            past.DefaultRequestHeaders.Add("Cookie", cookies.GetCookieHeader(new Uri(b.BaseAddress!, me)));
+            Check(await Get(past, me) == 200 && await Post(b, logout, new { }) == 200 &&
+                await Get(past, me) == 401, "Logout revokes the session on the server");
+        }
         await app.StopAsync();
     }
-    var rotated = new LocalAccess();
-    await using (var restarted = await QuoteApi.Create(credentials.ConnectionString, rotated, 0))
+    var rotated = new MoverSetup();
+    await using (var restarted = await QuoteApi.Create(credentials.ConnectionString, rotated, 0, clock))
     {
         await restarted.StartAsync();
-        using var stale = Client(restarted, access.For("Customer A"));
-        using var a = Client(restarted, rotated.For("Customer A"));
-        Check(await Get(stale, me) == 401, "Old access code expires after restart");
+        using var stale = Client(restarted, cookies);
+        stale.DefaultRequestHeaders.Add("X-Coast-Session", oldSession);
+        Check((await stale.GetStringAsync("/api/auth/setup")) == """{"needsMover":false}""", "Mover setup remains closed after restart");
+        Check(await Get(stale, me) == 401, "Old session expires after restart");
+        using var a = Client(restarted);
+        await Enter(a, login, new Credentials(customerA.Email, password), false);
+        using var returningMover = Client(restarted);
+        await Enter(returningMover, login, new Credentials(desk.Email, password), true);
+        Check(await Get(returningMover, path) == 200, "Mover role survives restart");
+        Check(await Post(stale, register, desk with { Email = "extra@example.com", Invitation = rotated.Invitation }) == 409,
+            "Restart cannot create a second mover");
         var q = (await a.GetFromJsonAsync<Quote>(path))!;
         Check(q.Status == "Accepted" && q.Offer?.Amount == 3800 && q.QuotedAt.HasValue && q.DecidedAt.HasValue,
             "Final decision and quote survive API restart");
+        clock.Advance(TimeSpan.FromHours(8));
+        Check(await Get(a, me) == 401 && await Get(returningMover, path) == 401, "Eight-hour session limit");
+        int status = 0;
+        for (var i = 0; i < 21 && status != 429; i++)
+            status = await Post(stale, login, new Credentials(null, null));
+        Check(status == 429, "Account requests are rate limited");
         await restarted.StopAsync();
     }
 }
@@ -127,11 +220,25 @@ void Check(bool passed, string label)
     if (!passed) throw new Exception("FAIL " + label);
     Console.WriteLine($"PASS {++checks:00}  {label}");
 }
-static HttpClient Client(WebApplication app, string? code)
+static HttpClient Client(WebApplication app, CookieContainer? cookies = null)
 {
-    var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-    if (code != null) client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", code);
+    var handler = new HttpClientHandler { CookieContainer = cookies ?? new CookieContainer() };
+    var client = new HttpClient(handler) { BaseAddress = new Uri(app.Urls.Single()) };
+    client.DefaultRequestHeaders.Add("X-Coast-Client", "web");
     return client;
+}
+async Task<string> Enter(HttpClient client, string url, object input, bool mover)
+{
+    using var response = await client.PostAsJsonAsync(url, input);
+    response.EnsureSuccessStatusCode();
+    var body = (await response.Content.ReadFromJsonAsync<SignedIn>())!;
+    var cookie = response.Headers.GetValues("Set-Cookie").Single();
+    Check(body.User.IsMover == mover && body.Session.Length == 32 &&
+          cookie.Contains("httponly", StringComparison.OrdinalIgnoreCase) &&
+          cookie.Contains("samesite=strict", StringComparison.OrdinalIgnoreCase),
+          $"{url} returns the expected role and protected cookie");
+    client.DefaultRequestHeaders.Add("X-Coast-Session", body.Session);
+    return body.Session;
 }
 static async Task<int> Get(HttpClient client, string url)
 {
@@ -142,4 +249,12 @@ static async Task<int> Post(HttpClient client, string url, object input)
 {
     using var result = await client.PostAsJsonAsync(url, input);
     return (int)result.StatusCode;
+}
+
+sealed record SignedIn(Actor User, string Session);
+sealed class ManualClock : TimeProvider
+{
+    private DateTimeOffset _now = DateTimeOffset.UtcNow;
+    public override DateTimeOffset GetUtcNow() => _now;
+    public void Advance(TimeSpan amount) => _now += amount;
 }

@@ -31,10 +31,10 @@ let step = 0,
   person = null,
   busy = false,
   loadId = 0;
-const tokenKey = 'cc-local-access-v1';
-let token = '';
+const sessionKey = 'cc-m2-session';
+let sessionId = '', expiryTimer;
 try {
-  token = sessionStorage.getItem(tokenKey) || '';
+  sessionId = sessionStorage.getItem(sessionKey) || '';
 } catch {}
 function clearDraft() {
   data.draft = MOVES.fresh();
@@ -47,17 +47,18 @@ function getDraft() {
 function changed() {
   data.key = crypto.randomUUID();
 }
-function setToken(value) {
-  token = value;
+function selectSession(value) {
+  sessionId = value;
   try {
-    if (token) sessionStorage.setItem(tokenKey, token);
-    else sessionStorage.removeItem(tokenKey);
+    if (sessionId) sessionStorage.setItem(sessionKey, sessionId);
+    else sessionStorage.removeItem(sessionKey);
   } catch {}
 }
 async function api(url, body) {
   let result;
   try {
-    const headers = { Authorization: 'Bearer ' + token };
+    const headers = { 'X-Coast-Client': 'web' };
+    if (sessionId) headers['X-Coast-Session'] = sessionId;
     if (body) headers['Content-Type'] = 'application/json';
     result = await fetch('/api/' + url, {
       headers,
@@ -70,54 +71,121 @@ async function api(url, body) {
   }
   const value = await result.json().catch(() => null);
   if (!result.ok) {
-    const problem = new Error(value?.title || 'Check the details and try again.');
+    const problem = new Error(result.status === 429 ? 'Too many attempts. Wait a minute and try again.' :
+      value?.title || 'Check the details and try again.');
     problem.status = result.status;
     throw problem;
   }
   if (!value) throw new Error('The server returned an unexpected response.');
   return value;
 }
-function startScreen(message = '') {
+function startScreen(message = '', mode = 'login') {
   ++loadId;
   if ($('#dialog').open) $('#dialog').close();
-  setToken('');
+  $('#dialog').replaceChildren();
+  clearTimeout(expiryTimer);
+  $('#notice').hidden = true;
+  selectSession('');
   person = null;
   view = '';
   search = '';
   filter = '';
   data = { list: [] };
   clearDraft();
-  document.title = 'Local access | Coast & Carry';
+  const signup = mode !== 'login';
+  const mover = mode === 'mover';
+  const heading = mover ? 'Set up the mover desk' : signup ? 'Create your account' : 'Welcome back';
+  const lead = mover ? 'Use your invitation to register the first mover.' :
+    signup ? 'Request a move and keep all your quotes together.' :
+    'Sign in to plan a move or manage quotes.';
+  const title = signup ? mover ? 'Create mover account' : 'Create customer account' : 'Sign in';
+  document.title = title + ' | Coast & Carry';
   $('#header').innerHTML =
-    '<div class="wide flex">' + logo + '<span class="badge">Local demo</span></div>';
-  $('#main').innerHTML =
-    '<div class="hero"><div class="art" aria-hidden="true"></div><div class="wide"><h1>Moving made<span>simple.</span></h1><p>Plan a move, prepare a quote or check the latest price.</p></div></div>' +
-    '<section class="workspace wide"><form id="accessForm" class="panel login stack">' +
-    '<h2>Open your workspace</h2><p>Copy a customer or mover code from the running Coast &amp; Carry terminal. Use sample details only.</p>' +
-    '<label class="field"><span>Local access code</span><input name="code" type="password" autocomplete="off" required maxlength="64" placeholder="Paste your code here"></label>' +
-    '<div class="error" role="alert">' +
-    e(message) +
-    '</div><button class="btn">Open workspace</button>' +
-    '<p class="small">To try both sides, use a separate tab for the mover. Codes change at every restart.</p></form></section>';
+    '<div class="wide flex entry-head">' + logo + '<span class="badge">Local demo</span></div>';
+  $('#main').innerHTML = `
+    <section class="arrival">
+      <div class="wide arrival-grid">
+        <div class="arrival-art" aria-hidden="true">
+          <p>Moving made <em>simple.</em></p>
+        </div>
+        <form id="accessForm" method="post" data-mode="${mode}" class="panel login">
+          <h1>${heading}</h1>
+          <p class="muted">${lead}</p>
+          ${signup ? `<label class="field"><span>${icon('UserRound')} Name</span>
+            <input name="displayName" autocomplete="name" placeholder="Your name" minlength="2" maxlength="48" required></label>` : ''}
+          <label class="field"><span>${icon('Mail')} Email address</span>
+            <input name="email" type="email" autocomplete="username" placeholder="you@example.com" maxlength="254" required></label>
+          <div class="field">
+            <label for="password">${lockIcon} Password</label>
+            <div class="secret">
+              <input id="password" name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}"
+                required minlength="${signup ? '12' : '1'}" maxlength="128" placeholder="${signup ? 'At least 12 characters' : 'Enter your password'}">
+              <button type="button" class="text" data-act="reveal" aria-controls="password" aria-pressed="false">Show</button>
+            </div>
+          </div>
+          ${mover ? `<label class="field"><span>${icon('ShieldCheck')} Mover invitation</span>
+            <input name="invitation" type="password" autocomplete="off" required maxlength="64" placeholder="Paste the one-time invitation">
+            <small>Find it in the terminal when you first run the app.</small></label>` : ''}
+          ${signup ? '<p class="small sample-note">Use a fictional email and a unique demo password.</p>' : ''}
+          <div class="error" role="alert">${e(message)}</div>
+          <button class="btn" type="submit">${title} ${icon('MoveRight')}</button>
+          ${signup ? '<p class="join">Already registered? ' + btn('login', 'Sign in', 'text') + '</p>' :
+            '<p class="join">New to Coast &amp; Carry? ' + btn('register', 'Create an account', 'text') + '</p>' +
+            '<div class="invitation" hidden>' + btn('mover', 'I have a mover invitation', 'text', 'Truck') + '</div>'}
+        </form>
+      </div>
+    </section>`;
+  if (!signup) {
+    const invitation = $('.invitation');
+    api('auth/setup').then(({ needsMover }) => {
+      invitation.hidden = !needsMover;
+    }).catch(() => {}); // Keep the form available during temporary connection errors.
+  }
 }
-async function signIn(code, resuming = false) {
+const lockIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>';
+async function signIn(form) {
   if (busy) return;
-  if (!/^[0-9A-F]{32}$/.test(code))
-    return startScreen('Paste the complete access code from your terminal.');
   busy = true;
-  token = code;
   try {
-    const user = await api('me');
-    person = user;
-    setToken(code);
+    if (form) {
+      const values = Object.fromEntries(new FormData(form));
+      form.inert = true;
+      const action = form.dataset.mode === 'login' ? 'login' : 'register';
+      const result = await api('auth/' + action, values);
+      person = result.user;
+      selectSession(result.session);
+      history.replaceState(null, '', person.isMover ? '#desk' : '#plan');
+    } else {
+      person = await api('me');
+    }
+    // The server also enforces expiry when a background tab throttles timers.
+    const remaining = Math.max(0, Date.parse(person.expires) - Date.now());
+    expiryTimer = setTimeout(() => startScreen('Your session expired. Please sign in again.'), remaining);
     data = { list: [] };
     clearDraft();
-    if (!resuming) history.replaceState(null, '', user.isMover ? '#desk' : '#plan');
     await render();
   } catch (err) {
-    startScreen(err.message);
+    if (!form) return startScreen(err.message);
+    form.inert = false;
+    showError(err.message);
+    form.elements.password.focus();
   } finally {
     busy = false;
+  }
+}
+async function signOut() {
+  busy = true;
+  let message = '';
+  try {
+    await api('auth/logout', {});
+  } catch (err) {
+    if (err.status !== 401)
+      message = 'This tab is signed out. Server logout could not be confirmed. Restart the local app to end all sessions.';
+  } finally {
+    busy = false;
+    history.replaceState(null, '', '/');
+    startScreen(message);
+    $('#main').focus();
   }
 }
 const logo =
@@ -174,7 +242,7 @@ function header() {
     '<nav aria-label="Main">' +
     tabs +
     '</nav>' +
-    btn('account', e(person.id), 'badge', 'UserRound') +
+    btn('account', '<span class="username">' + e(person.displayName) + '</span>', 'badge', 'UserRound') +
     '</div>';
 }
 function select(name, label, items, placeholder, ico, cls = '') {
@@ -509,7 +577,7 @@ function sent(r) {
     fmt(r.d.date) +
     ' · ' +
     itemCount(r.d) +
-    '</p><p class="muted">Your request is saved in PostgreSQL. Open the mover tab and use the Mover code from your terminal. After making an offer, return here and select View my request.</p><a href="/" target="_blank" rel="noopener noreferrer" class="btn">Open mover tab</a>' +
+    '</p><p class="muted">Your request is saved in PostgreSQL. Open a new tab and sign in with your mover account to prepare an offer. After making an offer, return here and select View my request.</p><a href="/" target="_blank" rel="noopener noreferrer" class="btn">Open mover tab</a>' +
     nav('quotes/' + r.id, 'View my request', 'btn secondary') +
     '</section>';
 }
@@ -590,7 +658,7 @@ function results() {
         ? '<h2>No matching quotes</h2>' + btn('unfilter', 'Clear search and filters', 'text')
         : '<h2>No requests yet</h2>' +
           (view === 'desk'
-            ? '<p class="muted">Create a move with the Customer A code in another tab, then refresh this list.</p>'
+            ? '<p class="muted">Request a quote from a customer account in another tab, then refresh this list.</p>'
             : btn('sample', 'Try a sample move', 'btn', 'WandSparkles'))) +
       '</div>';
 }
@@ -696,15 +764,15 @@ function current() {
 
 async function save(endpoint, body, onSuccess) {
   if (busy) return;
-  const original = token;
+  const original = sessionId;
   busy = true;
   const form = $('#moveForm') || $('#priceForm');
   if (form) form.inert = true;
   try {
     const q = await api(endpoint, body);
-    if (original === token) await onSuccess(q);
+    if (original === sessionId) await onSuccess(q);
   } catch (err) {
-    if (token !== original) return;
+    if (sessionId !== original) return;
     if (err.status === 401) return startScreen(err.message);
     if (err.status === 409 || err.status === 404) await render();
     if ($('.error')) showError(err.message);
@@ -827,22 +895,37 @@ function act(action) {
     return updated();
   }
   switch (action) {
+    case 'register':
+    case 'login':
+    case 'mover':
+      startScreen('', action);
+      $('#accessForm input').focus({preventScroll: true});
+      return;
+    case 'reveal': {
+      const field = $('#password');
+      const hidden = field.type === 'password';
+      field.type = hidden ? 'text' : 'password';
+      const toggle = $('[data-act="reveal"]');
+      toggle.textContent = hidden ? 'Hide' : 'Show';
+      toggle.setAttribute('aria-pressed', String(hidden));
+      return;
+    }
     case 'account':
       return modal(
-        e(person.id),
-        '<p class="desc">Your requests are stored in local PostgreSQL. Signing out clears your draft. To change roles, sign out or use a separate tab.</p><a class="text space" href="/" target="_blank" rel="noopener noreferrer">Open another tab</a>',
+        person.isMover ? 'Mover account' : 'Customer account',
+        '<p class="account-info"><strong>' + e(person.displayName) + '</strong><br>' + e(person.email) +
+        '</p><p class="desc">Signing out clears your draft. Your saved quotes stay in your account.</p><a class="text space" href="/" target="_blank" rel="noopener noreferrer">Open another tab</a>',
         'logout',
         'Sign out',
       );
     case 'logout':
-      history.replaceState(null, '', '/');
-      return startScreen();
+      return signOut();
     case 'reload':
       return render();
     case 'how':
       return modal(
         'How quotes work',
-        '<p class="desc">Submit your route and inventory. In a separate tab, use the Mover code to open the request and offer a price. Return to My quotes and refresh to accept or decline it.</p>',
+        '<p class="desc">Submit your route and inventory. In a separate tab, sign in as the mover to open the request and offer a price. Return to My quotes and refresh to accept or decline it.</p>',
       );
     case 'about':
       return modal(
@@ -946,7 +1029,7 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('submit', (ev) => {
   ev.preventDefault();
-  if (ev.target.id === 'accessForm') return signIn(new FormData(ev.target).get('code').trim());
+  if (ev.target.id === 'accessForm') return signIn(ev.target);
   if (ev.target.id === 'moveForm') return submitRequest();
   if (ev.target.id === 'priceForm') {
     const values = new FormData(ev.target);
@@ -958,5 +1041,8 @@ document.addEventListener('submit', (ev) => {
 });
 window.addEventListener('hashchange', render);
 
-if (token) signIn(token, true);
+window.addEventListener('pageshow', (ev) => {
+  if (ev.persisted) location.reload();
+});
+if (sessionId) signIn();
 else startScreen();

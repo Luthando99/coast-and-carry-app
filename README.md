@@ -8,16 +8,28 @@ A customer is moving from Durban to Johannesburg. The sofa is on the third floor
 
 Coast & Carry collects the route, inventory and access details in a four-step form. The mover gets a private estimate, sets a price and explains what it covers. The customer can accept or decline, and both sides can see the decision under the same reference.
 
-**Local demo · Milestone 1.1** · [41 of 41 checks passed](VERIFICATION.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
+**Local demo · M2 account sign-in** · [71 of 71 checks passed](M2-CHECKS.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
+
+## Customer and mover sign-in
+
+A customer creates an account to keep their quotes together. The first mover uses a one-time invitation from the local console to set up the desk. Returning users enter their email and password on the same screen. The server chooses the workspace and enforces ownership.
+
+In the [Windows walkthrough](M2-CHECKS.md#windows-walkthrough), Sam signed back in after a restart and found the accepted **R3 800** quote. When Jamie opened the same link, the app showed **Request unavailable** and kept Sam’s details private.
+
+[Open the M2 setup guide](LOCAL_DEVELOPMENT.md) · [See all 71 checks on Windows and Linux](M2-CHECKS.md)
+
+![Coast and Carry sign-in screen with the Durban waterfront and a moving truck](docs/images/07-sign-in.jpg)
 
 ## Watch the demo
 
-**54 seconds** · [Download the MP4 with sound](https://raw.githubusercontent.com/Luthando99/coast-and-carry-app/main/docs/video/Coast-and-Carry-Demo.mp4) (1080p, 9.3 MB) · [View six screenshots](#one-move-two-views)
+The video and six-step gallery show the M1.1 quotation journey. M2 adds account sign-in before this workflow.
+
+**54 seconds** · [Download the MP4 with sound](docs/video/Coast-and-Carry-Demo.mp4) (1080p, 9.3 MB) · [View six screenshots](#one-move-two-views)
 
 <details open>
 <summary>Silent walkthrough · From request to acceptance</summary>
 
-[![Sam requests a move from Durban to Johannesburg, the mover prices three flights of stairs and Sam accepts the R5 930 quote.](docs/video/Coast-and-Carry-Demo.webp)](https://raw.githubusercontent.com/Luthando99/coast-and-carry-app/main/docs/video/Coast-and-Carry-Demo.mp4)
+[![Sam requests a move from Durban to Johannesburg, the mover prices three flights of stairs and Sam accepts the R5 930 quote.](docs/video/Coast-and-Carry-Demo.webp)](docs/video/Coast-and-Carry-Demo.mp4)
 
 </details>
 
@@ -39,7 +51,7 @@ The mover saw a breakdown of R2 800 for the route, R1 830 for 16 items, R450 for
 | :--- | :--- |
 | [![Mover view with the four charges and R5 930 entered as the offer for CC-1002](docs/images/05-prepare-quote.webp)](docs/images/05-prepare-quote.webp) | [![Customer view of the accepted R5 930 quote with the full note covering transport, packing, furniture assembly and third-floor collection](docs/images/06-accepted-quote.webp)](docs/images/06-accepted-quote.webp) |
 
-In a [separate walkthrough of CC-1001](VERIFICATION.md#windows-walkthrough), the mover adjusted the estimate from R3 390 to R3 500. The accepted quote was still there after a restart, and a second customer’s quote list stayed empty.
+In the [M1.1 walkthrough of CC-1001](VERIFICATION.md#windows-walkthrough), the mover adjusted the estimate from R3 390 to R3 500. M1.1 and M2 use separate databases, so both can have a CC-1001.
 
 ## How the app handles competing requests
 
@@ -53,10 +65,11 @@ The [integration tests](tests/CoastCarry.Checks/Program.cs) exercise these cases
 
 Use the .NET 10 SDK and a local PostgreSQL development server. The first dependency restore needs internet access. Open PowerShell in the folder containing `CoastCarry.slnx`.
 
-1. **First setup only** — run `.\Diagnose.cmd` and follow the [setup guide](LOCAL_DEVELOPMENT.md#check-the-connection-before-first-setup). The diagnostic checks the connection without creating database objects.
-2. **Start the app** — run `.\Start.cmd`. On first use, the setup creates the `coast_carry_app` role and `coast_carry_dev` database. Enter the local administrator password only at the hidden prompt. Later runs reuse the local configuration.
-3. **Try both roles** — open [Coast & Carry](http://127.0.0.1:5187/) with the Customer A code. Choose **Try a sample move** and submit the request. Select **Open mover tab** and use the Mover code in that tab. Offer a price, then return to the customer tab to review it. The built-in sample has three flights of stairs, so its estimate is **R3 690**.
-4. **Run the checks** — stop the app with Ctrl+C, then run `.\Start.cmd check`. The runner creates and removes a separate test database. See [the verification record](VERIFICATION.md) for the results.
+1. Extract M2 into its own folder. Run `./Diagnose.cmd` in PowerShell and check that setup is ready. M2 uses its own database and settings. Your previous quotes stay in M1.1.
+2. Run `./Start.cmd`. Enter the local PostgreSQL administrator password only at the hidden setup prompt. Keep the terminal private.
+3. Go to [Coast & Carry M2](http://127.0.0.1:5188/). Select **Create an account**, use fictional details and choose a unique demo password. Try a sample move and submit the quote.
+4. Select **Open mover tab**, then **I have a mover invitation**. Use a different fictional email and the invitation printed at startup. The mover can offer a price. Return to the customer tab to review the offer.
+5. To run the automated checks, stop the app and run `./Start.cmd check`. See [local development](LOCAL_DEVELOPMENT.md) for details.
 
 ## Code guide
 
@@ -64,17 +77,18 @@ Use the .NET 10 SDK and a local PostgreSQL development server. The first depende
 | --- | --- |
 | Interface | [JavaScript](src/CoastCarry.Api/wwwroot/app.js), HTML and CSS for the customer form, quote history, mover desk and printable quotes |
 | API | [ASP.NET Core and C#](src/CoastCarry.Api/Program.cs) for identity, access checks and HTTP endpoints |
+| Accounts | [Registration and sign-in](src/CoastCarry.Api/Accounts.cs), [PostgreSQL account store](src/CoastCarry.Api/Data/AccountStore.cs) and [tab sessions](src/CoastCarry.Api/TabSessions.cs) |
 | Pricing | [Domain rules](src/CoastCarry.Api/Domain/Quotes.cs) for routes, access, inventory, optional services and dates in South African time |
-| Storage | [PostgreSQL schema](src/CoastCarry.Api/Data/001_quotes.sql) and [Npgsql queries](src/CoastCarry.Api/Data/QuoteStore.cs) for request details, pricing, ownership and status |
+| Storage | [PostgreSQL schema](src/CoastCarry.Api/Data/002_accounts.sql) and [Npgsql queries](src/CoastCarry.Api/Data/QuoteStore.cs) for request details, pricing, ownership and status |
 
 ## Scope and privacy
 
-Coast & Carry is a fictional portfolio project inspired by earlier freelance website work. It runs locally and uses temporary identities. A quote acceptance creates no booking, payment or outgoing message. Use only fictional contact details.
+Coast & Carry is a fictional portfolio project inspired by earlier freelance website work. It runs locally and keeps accounts in a dedicated PostgreSQL database. A quote acceptance creates no booking, payment or outgoing message. Use only fictional contact details.
 
-Keep the terminal codes private. The generated database password is stored in plain text outside the project in `%LOCALAPPDATA%\CoastCarry\local-v1.json`. Keep that file out of version control. This build is intended for a single developer’s machine. Public deployment would require individual accounts, secure credential storage and additional operational safeguards.
+Keep the terminal codes private. The generated database password is stored in plain text outside the project in `%LOCALAPPDATA%\CoastCarry\local-m2.json`. Keep that file out of version control. This build is intended for a single developer’s machine. Keep the demo on loopback. Public deployment would require HTTPS, secure credential storage, email verification, account recovery and operational safeguards.
 
 ## Troubleshooting
 
-For startup errors, existing database objects, settings or expired access codes, see [Troubleshooting](LOCAL_DEVELOPMENT.md#troubleshooting). The [development guide](LOCAL_DEVELOPMENT.md) also covers other operating systems and custom PostgreSQL ports.
+For startup errors, existing database objects, settings, mover invitations or expired sessions, see [Troubleshooting](LOCAL_DEVELOPMENT.md#troubleshooting). The [development guide](LOCAL_DEVELOPMENT.md) also covers other operating systems and custom PostgreSQL ports.
 
 The Durban illustration was generated for the prototype. [DM Sans](src/CoastCarry.Api/wwwroot/assets/OFL.txt), [Manrope](src/CoastCarry.Api/wwwroot/assets/Manrope-license.txt) and [Lucide](src/CoastCarry.Api/wwwroot/assets/Lucide-license.txt) notices are included.

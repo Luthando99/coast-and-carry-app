@@ -20,13 +20,13 @@ public sealed class QuoteStore(NpgsqlDataSource db)
         await command.ExecuteNonQueryAsync(ct);
         command.CommandText = "SELECT COALESCE(max(version),0) FROM public.cc_schema";
         int version = (int)(await command.ExecuteScalarAsync(ct))!;
-        if (version > 1) throw new InvalidOperationException("This database requires a newer application.");
+        if (version != 0 && version != 2) throw new InvalidOperationException("Only a separate M2 database is supported.");
         if (version == 0)
         {
             using var stream = typeof(QuoteStore).Assembly.GetManifestResourceStream(
-                "CoastCarry.Api.Data.001_quotes.sql") ?? throw new InvalidOperationException("Missing migration.");
+                "CoastCarry.Api.Data.002_accounts.sql") ?? throw new InvalidOperationException("Missing migration.");
             using var reader = new StreamReader(stream);
-            command.CommandText = await reader.ReadToEndAsync(ct) + "\nINSERT INTO public.cc_schema VALUES (1);";
+            command.CommandText = await reader.ReadToEndAsync(ct) + "\nINSERT INTO public.cc_schema VALUES (2);";
             await command.ExecuteNonQueryAsync(ct);
         }
         await tx.CommitAsync(ct);
@@ -122,7 +122,7 @@ public sealed class QuoteStore(NpgsqlDataSource db)
 
     public async Task<bool> Ready(CancellationToken ct)
     {
-        await using var cmd = db.CreateCommand("SELECT version FROM public.cc_schema WHERE version = 1");
-        return await cmd.ExecuteScalarAsync(ct) is 1;
+        await using var cmd = db.CreateCommand("SELECT version FROM public.cc_schema WHERE version = 2");
+        return await cmd.ExecuteScalarAsync(ct) is 2;
     }
 }

@@ -1,7 +1,18 @@
--- Apply once under an advisory transaction lock in the dedicated development database.
+-- This schema is installed only in the separate M2 database.
+CREATE TABLE public.accounts (
+    id uuid PRIMARY KEY,
+    display_name text NOT NULL CHECK (length(display_name) BETWEEN 2 AND 48),
+    email text NOT NULL UNIQUE CHECK (email = lower(email)),
+    password_hash text NOT NULL,
+    is_mover boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+-- A single removal company operates this desk. Concurrent enrolments have one winner.
+CREATE UNIQUE INDEX one_mover ON public.accounts (is_mover) WHERE is_mover;
+
 CREATE TABLE public.move_quotes (
     number bigint GENERATED ALWAYS AS IDENTITY (START WITH 1001) PRIMARY KEY,
-    customer text NOT NULL,
+    customer uuid NOT NULL REFERENCES public.accounts(id),
     request_id uuid NOT NULL,
     move jsonb NOT NULL CHECK (jsonb_typeof(move) = 'object' AND move ? 'qty'),
     estimated_route integer NOT NULL CHECK (estimated_route > 0),
