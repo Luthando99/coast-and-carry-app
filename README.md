@@ -1,12 +1,12 @@
 # Coast & Carry
 
+![Coast & Carry — Moving made simple. Request, price and track moving quotes in one place. A teal moving truck overlooks the Durban beachfront.](docs/images/coast-and-carry-banner.png)
+
 **A moving quotation app for South Africa** · Luthando Mtolo
 
 A customer needs to move a sofa and four boxes from Durban to Johannesburg. The sofa has to go up a flight of stairs. How does the moving company price the extra work, explain what the offer covers and keep both sides looking at the same quote?
 
 Coast & Carry takes the customer from a four-step request to a final decision. The mover gets a private estimate, reviews the access notes and sends a price. Both sides can check the result after a restart.
-
-![Coast & Carry moving truck on the Durban beachfront](src/CoastCarry.Api/wwwroot/assets/durban.png)
 
 **Local demo · Milestone 1.1** · [41 of 41 checks passed](VERIFICATION.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
 
