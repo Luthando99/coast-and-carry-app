@@ -4,23 +4,31 @@
 
 **A moving quotation app for South Africa** · Luthando Mtolo
 
-A customer needs to move a sofa and four boxes from Durban to Johannesburg. The sofa has to go up a flight of stairs. How does the moving company price the extra work, explain what the offer covers and keep both sides looking at the same quote?
+A customer is moving from Durban to Johannesburg. The sofa is on the third floor, there’s no lift and the entrance is around the back. The customer also wants help packing and assembling furniture. How much will the move cost, and what will the price cover?
 
-Coast & Carry takes the customer from a four-step request to a final decision. The mover gets a private estimate, reviews the access notes and sends a price. Both sides can check the result after a restart.
+Coast & Carry collects the route, inventory and access details in a four-step form. The mover gets a private estimate, sets a price and explains what it covers. The customer can accept or decline, and both sides can see the decision under the same reference.
 
 **Local demo · Milestone 1.1** · [41 of 41 checks passed](VERIFICATION.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
 
 ## One move, two views
 
-The following example comes from a walkthrough with fictional details on 31 December 2026.
+Follow **CC-1002**, a fictional move from **Berea, Durban** to **Melville, Johannesburg** on 14 January 2027. Select any screenshot to open it at full size.
 
-| Stage | What happened on CC-1001 |
-| --- | --- |
-| Customer request | Sam Demo requested a move from Newlands, Durban to Melville, Johannesburg for 4 January 2027. The notes flagged a bulky sofa. |
-| Mover estimate | The API calculated R2 800 for the route, R440 for the inventory and R150 for one flight of stairs. Only the mover saw the **R3 390** estimate. |
-| Offer | The mover quoted **R3 500** and included two movers, sofa wrapping and help on the stairs. |
-| Decision | The customer accepted. The mover refreshed the request and saw the same decision. Customer B’s quote list stayed empty. |
-| Restart | Customer A signed back in with a new code. The accepted R3 500 quote was still there. |
+| 01 · Plan a move | 02 · Choose items and services |
+| :--- | :--- |
+| [![Customer view of the four steps from route selection to review](docs/images/01-plan-a-move.webp)](docs/images/01-plan-a-move.webp) | [![Inventory for 16 items with packing assistance and furniture assembly selected](docs/images/02-inventory.webp)](docs/images/02-inventory.webp) |
+
+| 03 · Review the request | 04 · Open the mover desk |
+| :--- | :--- |
+| [![Customer review showing three flights at collection, ground-floor delivery and a note about the rear entrance](docs/images/03-review-request.webp)](docs/images/03-review-request.webp) | [![Mover desk with CC-1002 awaiting a price and the earlier CC-1001 already accepted](docs/images/04-mover-desk.webp)](docs/images/04-mover-desk.webp) |
+
+The mover saw a breakdown of R2 800 for the route, R1 830 for 16 items, R450 for three flights of stairs and R850 for packing and furniture assembly. The customer received the **R5 930** offer with a note confirming that it covered collection from the third floor.
+
+| 05 · Prepare the offer | 06 · Accept the quote |
+| :--- | :--- |
+| [![Mover view with the four charges and R5 930 entered as the offer for CC-1002](docs/images/05-prepare-quote.webp)](docs/images/05-prepare-quote.webp) | [![Customer view of the accepted R5 930 quote with the full note covering transport, packing, furniture assembly and third-floor collection](docs/images/06-accepted-quote.webp)](docs/images/06-accepted-quote.webp) |
+
+In a [separate walkthrough of CC-1001](VERIFICATION.md#windows-walkthrough), the mover adjusted the estimate from R3 390 to R3 500. The accepted quote was still there after a restart, and a second customer’s quote list stayed empty.
 
 ## How the app handles competing requests
 
