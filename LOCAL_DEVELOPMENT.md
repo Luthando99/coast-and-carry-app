@@ -1,8 +1,8 @@
 # Coast & Carry · Local development
 
-[Project overview](README.md) · [Verification](M2-CHECKS.md)
+[Project overview](README.md) · [M3A verification](M3A-BOOKINGS.md)
 
-M2 runs on 127.0.0.1:5188, separately from the M1.1 demo on 5187. It creates a different database, login and settings file. Existing M1.1 quotes stay with their original demo identities. This copy starts with an empty quote list. Leave your existing project, database and backups in place.
+M3A uses the same port (5188), settings, database and accounts as v2.0.0. Read the [upgrade notes](M3A-BOOKINGS.md#upgrading-from-v200) if you already have that demo. The first normal launch adds booking storage and preserves the existing accounts and quotes. The M1.1 demo uses a separate database and port 5187.
 
 ## Check the connection before first setup
 
@@ -22,15 +22,15 @@ You need the .NET 10 SDK, a running local PostgreSQL server and internet access 
 1. Extract the ZIP into a fresh folder outside any other project. Open the folder containing **Start.cmd**. In File Explorer you can type `pwsh` in the address bar and press Enter to open PowerShell there.
 2. If you use the usual PostgreSQL port 5432, run the command below. If yours differs, use the port example further down before first setup.
 3. At the hidden password prompt enter the password of the **local postgres database administrator**. No characters will appear as you type. Enter it only at this prompt, never in chat, screenshots, command arguments or source files.
-4. Keep the terminal open and private. Visit [the M2 app](http://127.0.0.1:5188/). Select **Create an account** to register a customer with a fictional name, email and unique 12–128 character password. Use sample data only. The local demo has no email verification or password reset process.
+4. Keep the terminal open and private. Visit [the local app](http://127.0.0.1:5188/). Select **Create an account** to register a customer with a fictional name, email and unique 12–128 character password. Use sample data only. The local demo has no email verification or password reset process.
 
 ```powershell
 .\Start.cmd
 ```
 
-**What first setup changes.** It checks the server at 127.0.0.1 for existing names, then creates the role `coast_carry_m2_app` and the database `coast_carry_m2_dev`. It installs the quote tables in that database. It stops on a name collision, and contains no reset or deletion of an existing development database. The app role owns this development database and has no superuser, role-creation or database-creation privileges. Your PostgreSQL instance may still grant default PUBLIC privileges elsewhere. For a completely separate server, point first setup at a dedicated local PostgreSQL instance.
+**What first setup changes.** It checks the server at 127.0.0.1 for existing names, then creates the role `coast_carry_m2_app` and the database `coast_carry_m2_dev`. It installs the account, quote and booking tables in that database. It stops on a name collision, and contains no reset or deletion of an existing development database. The app role owns this development database and has no superuser, role-creation or database-creation privileges. Your PostgreSQL instance may still grant default PUBLIC privileges elsewhere. For a completely separate server, point first setup at a dedicated local PostgreSQL instance.
 
-The administrator password is used in memory during setup. A separate random app password and the selected database port are saved as **plain text** in the current user's `%LOCALAPPDATA%\CoastCarry\local-m2.json`. Protect this file, keep it out of Git and avoid sharing its contents. Subsequent runs reuse it. Stopping the app with Ctrl+C keeps accounts and submitted quotes, and expires all sign-ins. An unused invitation is replaced on restart. Unsaved draft fields are held only in page memory.
+The administrator password is used in memory during setup. A separate random app password and the selected database port are saved as **plain text** in the current user's `%LOCALAPPDATA%\CoastCarry\local-m2.json`. Protect this file, keep it out of Git and avoid sharing its contents. Subsequent runs reuse it. Stopping the app with Ctrl+C keeps accounts, quotes and booking requests, and expires all sign-ins. An unused invitation is replaced on restart. Unsaved draft fields are held only in page memory.
 
 For a non-default PostgreSQL port, change the example value to match your local installation before running setup.
 
@@ -65,7 +65,7 @@ After first setup, Ctrl+C stops the running app. From the same folder run the fo
 .\Start.cmd check
 ```
 
-The checks request the local postgres password to create a uniquely named `coast_carry_check_…` database owned by the app role. The check runner starts the API on temporary loopback ports and exercises the endpoints against real PostgreSQL. It drops only that generated test database in a finally block. It leaves the development records alone. Let it finish before closing the terminal. The expected final line is **76 checks passed.** See [the verification record](M2-CHECKS.md).
+The checks request the local postgres password to create a uniquely named `coast_carry_check_…` database owned by the app role. The check runner starts the API on temporary loopback ports and exercises the endpoints against real PostgreSQL. It drops only that generated test database in a finally block. It leaves the development records alone. Let it finish before closing the terminal. The expected final line is **119 checks passed.** See [the verification record](M3A-BOOKINGS.md).
 
 For Linux, macOS or a manual launch, run these commands from the extracted project root. The first two start the app. Use the last one separately to run the checks.
 
@@ -120,6 +120,8 @@ A reference such as CC-1001 uses the numeric path segment 1001. Send JSON in POS
 | POST | /api/quotes/{number}/offer | Mover | Accepts an integer amount and optional comment for a Requested quote. |
 | POST | /api/quotes/{number}/decision | Customer | Accepts a decisionStatus of Accepted or Declined for an owned Quoted record. |
 
+The [booking API](M3A-BOOKINGS.md#contract) adds a request, list, detail and mover decision endpoint. It uses the same authentication and numeric route IDs.
+
 A guarded SQL update checks the current status at write time. Two simultaneous decisions cannot both change the same record. The losing request receives HTTP 409 and the interface reloads the stored decision. Missing credentials return 401, invalid input returns 400, and a disallowed role returns 403.
 
 ## Troubleshooting
@@ -133,4 +135,4 @@ A guarded SQL update checks the current status at write time. Two simultaneous d
 
 ## Scope
 
-Use this build on a trusted local development machine with fictional data only. The app has no public hosting, email verification, password recovery, payments or booking flow. The database login is still stored locally in plain text. Keep it private. A public service would also need managed secrets, HTTPS, stronger rate controls, operational monitoring and a data retention policy. For the earlier Windows walkthrough see [the M1.1 report](VERIFICATION.md).
+Use this build on a trusted local development machine with fictional data only. The app has no public hosting, email verification, password recovery, payments or booking screens. The booking API only records local demo requests and decisions. The database login is still stored locally in plain text. Keep it private. A public service would also need managed secrets, HTTPS, stronger rate controls, operational monitoring and a data retention policy. For the earlier Windows walkthrough see [the M1.1 report](VERIFICATION.md).

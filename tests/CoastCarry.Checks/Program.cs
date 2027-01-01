@@ -6,6 +6,7 @@ using CoastCarry.Api;
 using CoastCarry.Api.Domain;
 using Microsoft.AspNetCore.Builder;
 using Npgsql;
+using static CheckHttp;
 
 // The tests run a real Kestrel server and exercise the same static files as the app.
 if (args is not ([] or ["--browser"]))
@@ -255,6 +256,37 @@ try
         Check(status == 429, "Account requests are rate limited");
         await restarted.StopAsync();
     }
+
+    // Reuse the original accepted CC-1001 on collection day, just before 08:00 SAST.
+    var beforePickup = new DateTimeOffset(example.Date.ToDateTime(new TimeOnly(7, 59)), TimeSpan.FromHours(2));
+    clock.Advance(beforePickup - clock.GetUtcNow());
+    Booking confirmed;
+    await using (var bookingApp = await QuoteApi.Create(credentials.ConnectionString, new MoverSetup(), 0, clock))
+    {
+        await bookingApp.StartAsync();
+        using var a = Client(bookingApp);
+        using var b = Client(bookingApp);
+        using var mover = Client(bookingApp);
+        using var anonymous = Client(bookingApp);
+        await Enter(a, login, new Credentials(customerA.Email, password), false);
+        await Enter(b, login, new Credentials(customerB.Email, password), false);
+        await Enter(mover, login, new Credentials(desk.Email, password), true);
+        confirmed = await BookingChecks.Run(a, b, mover, anonymous, example, clock, Check);
+        await bookingApp.StopAsync();
+    }
+    clock.Advance(beforePickup.AddDays(3) - clock.GetUtcNow());
+    await using (var reopened = await QuoteApi.Create(credentials.ConnectionString, new MoverSetup(), 0, clock))
+    {
+        await reopened.StartAsync();
+        using var mover = Client(reopened);
+        await Enter(mover, login, new Credentials(desk.Email, password), true);
+        Check(await mover.GetFromJsonAsync<Booking>($"/api/bookings/{confirmed.Number}") == confirmed,
+            "Confirmed booking, agreed price and timestamps survive restart");
+        using var a = Client(reopened);
+        await Enter(a, login, new Credentials(customerA.Email, password), false);
+        await BookingChecks.Cutoff(a, mover, example, clock, Check);
+        await reopened.StopAsync();
+    }
 }
 finally
 {
@@ -290,17 +322,6 @@ async Task<string> Enter(HttpClient client, string url, object input, bool mover
     client.DefaultRequestHeaders.Add("X-Coast-Session", body.Session);
     return body.Session;
 }
-static async Task<int> Get(HttpClient client, string url)
-{
-    using var result = await client.GetAsync(url);
-    return (int)result.StatusCode;
-}
-static async Task<int> Post(HttpClient client, string url, object input)
-{
-    using var result = await client.PostAsJsonAsync(url, input);
-    return (int)result.StatusCode;
-}
-
 sealed record SignedIn(Actor User, string Session);
 sealed class ManualClock : TimeProvider
 {

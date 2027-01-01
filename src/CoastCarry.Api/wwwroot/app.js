@@ -721,7 +721,7 @@ function response(r) {
       : open
         ? '<p>The customer can now review this quote.</p>'
         : r.offer
-          ? '<p>Quote ' + r.status.toLowerCase() + '. No payment or booking was made.</p>'
+          ? '<p>Quote ' + r.status.toLowerCase() + '. Booking is a separate step. No payment was taken.</p>'
           : '') +
     '<div class="line stack noPrint">' +
     btn('reload', 'Refresh status', 'btn secondary', 'RotateCcw') +
@@ -956,7 +956,7 @@ function act(action) {
     case 'about':
       return modal(
         'About this demo',
-        '<p class="desc">Coast &amp; Carry is a fictional business. This local project by Luthando Mtolo uses C#, ASP.NET Core and PostgreSQL. Use sample details only.</p><p class="desc">Prices are illustrative. Requests and decisions stay in your development database after you sign out. No bookings, emails or payments are made.</p>',
+        '<p class="desc">Coast &amp; Carry is a fictional business. This local project by Luthando Mtolo uses C#, ASP.NET Core and PostgreSQL. Use sample details only.</p><p class="desc">Prices are illustrative. Requests and decisions stay in your development database after you sign out. Bookings are simulated through the local API. No emails or payments are sent.</p>',
       );
     case 'close':
       return $('#dialog').close();
