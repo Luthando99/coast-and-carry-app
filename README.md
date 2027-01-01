@@ -8,7 +8,7 @@ A customer is moving from Durban to Johannesburg. The sofa is on the third floor
 
 Coast & Carry collects the route, inventory and access details in a four-step form. The mover gets a private estimate, sets a price and explains what it covers. The customer can accept or decline, and both sides can see the decision under the same reference.
 
-**Local demo · M3A** · [119 integration checks and 6 browser checks passed on Linux](M3A-BOOKINGS.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
+**Local demo · M3A** · [119 integration checks and 6 browser checks passed on Windows and Linux](M3A-BOOKINGS.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
 
 ## Booking foundation
 

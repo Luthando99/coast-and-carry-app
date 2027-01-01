@@ -40,11 +40,15 @@ Normal startup with `.\Start.cmd` reuses the local M2 account and quote database
 
 ## Verification on 1 January 2027
 
+The M3A results below cover [commit 768e3d1](https://github.com/Luthando99/coast-and-carry-app/commit/768e3d118a03dce5f99f31bed211be1c057b82f0). Each platform passed 119 integration checks and six Chromium checks. The checks used temporary databases. The Windows walkthrough then used the existing demo database.
+
 | Check | Result |
 | --- | --- |
 | Linux, .NET SDK 10.0.405, PostgreSQL 17.12 | Locked restore and build passed. 119/119 integration checks passed, including the previous 76. |
 | Chromium Headless Shell 156, Playwright 1.62.1, Node.js 24 | All six existing sign-in and quote browser regressions passed. Booking behaviour is covered at API level. |
 | Separate compatibility walkthrough with disposable data | Created and accepted CC-1001 in v2.0.0, upgraded to M3A, confirmed BK-1001, reopened v2.0.0 and returned to M3A. Both accounts and the accepted R3 800 quote persisted. The confirmed booking survived the round trip. |
-| Windows | Pending for this branch. The [M2.1 results](M2-CHECKS.md) apply to the earlier build. |
+| Windows, PowerShell 5.1 | The developer ran `.\Start.cmd check` and the separate Chromium suite with Playwright 1.62.1. Both suites reported success and removal of their temporary databases. |
+| Windows walkthrough | Sam Demo and Coast & Carry Movers both saw CC-1001 as **Accepted** at **R3 800**. The five-item move from Durban to Johannesburg retained its date of 14 January 2027. Sam stayed signed in when the mover signed in separately and Sam refreshed. |
+| Windows customer privacy | Jamie Demo’s quote list was empty. Opening CC-1001 directly in Jamie’s tab returned **Request unavailable**, as reported by the developer. |
 
 [Booking checks](tests/CoastCarry.Checks/BookingChecks.cs) cover owners, roles, privacy, validation, retries, competing requests, slot conflicts and time boundaries. [The runner](tests/CoastCarry.Checks/Program.cs) checks persistence after a restart and removes the temporary database.
