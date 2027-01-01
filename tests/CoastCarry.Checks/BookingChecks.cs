@@ -5,6 +5,12 @@ using static CheckHttp;
 
 internal static class BookingChecks
 {
+    private static async Task<bool> Windows(HttpClient client, string quote, string morning, string afternoon)
+    {
+        var result = await client.GetFromJsonAsync<Dictionary<string, string>>(quote + "/collection-windows");
+        return result is { Count: 2 } && result["morning"] == morning && result["afternoon"] == afternoon;
+    }
+
     public static async Task<Booking> Run(HttpClient sam, HttpClient jamie, HttpClient mover, HttpClient anonymous,
         Move move, ManualClock clock, Action<bool, string> check)
     {
@@ -30,6 +36,13 @@ internal static class BookingChecks
             await Post(sam, request, new { collectionWindow = "Morning", status = "Confirmed" }) == 400,
             "Cannot supply booking price, date or status");
         var declined = await NewQuote(jamie, move);
+        const string windows = original + "/collection-windows";
+        check(await Get(anonymous, windows) == 401 && await Get(mover, windows) == 403,
+            "Collection windows require a customer session");
+        check(await Get(jamie, windows) == 404 && await Get(sam, "/api/quotes/0/collection-windows") == 404,
+            "Availability hides other customers' quotes and unknown references");
+        check(await Get(jamie, declined + "/collection-windows") == 409,
+            "Availability requires an accepted quote");
         check(await Post(jamie, declined + "/booking", morning) == 409, "Requested quote cannot be booked");
         check(await Post(mover, declined + "/offer", new Offer(4000)) == 200 &&
             await Post(jamie, declined + "/booking", morning) == 409, "Unanswered offer cannot be booked");
@@ -60,6 +73,8 @@ internal static class BookingChecks
             (await sam.GetFromJsonAsync<Booking[]>(list))!.Single() == first, "Retries cannot change the collection window");
 
         var competing = await Accepted(jamie, mover, move);
+        check(await Windows(jamie, competing[..^"/booking".Length], "Open", "Open"),
+            "A pending booking leaves both windows open without revealing booking details");
         var retries = await Task.WhenAll(Post(jamie, competing, morning), Post(jamie, competing, morning));
         var second = (await jamie.GetFromJsonAsync<Booking[]>(list))!.Single();
         check(retries.Order().SequenceEqual(new[] { 200, 201 }) && second.Number != first.Number,
@@ -88,6 +103,8 @@ internal static class BookingChecks
             (await jamie.GetFromJsonAsync<Quote>($"/api/quotes/{second.QuoteNumber}"))!.Status == "Accepted",
             "Neither booking decision changes the associated quote");
         var alternate = await Accepted(sam, mover, move);
+        check(await Windows(sam, alternate[..^"/booking".Length], "Taken", "Open"),
+            "Only the confirmed window shows as taken");
         check(await Post(sam, alternate, morning) == 409, "A new request for a confirmed slot is refused");
         using var alternative = await sam.PostAsJsonAsync(alternate, afternoon);
         var afternoonPath = alternative.Headers.Location!.OriginalString;
@@ -141,6 +158,8 @@ internal static class BookingChecks
         using var before = await sam.PostAsJsonAsync(await Accepted(sam, mover, move), morning);
         var action = before.Headers.Location!.OriginalString + "/decision";
         clock.Advance(TimeSpan.FromMinutes(1));
+        var quote = late[..^"/booking".Length];
+        check(await Windows(sam, quote, "Closed", "Open"), "Picker closes morning at 08:00 SAST");
         check(await Post(sam, late, morning) == 409 && await Post(mover, action, confirm) == 409,
             "With no reservation, 08:00 SAST still blocks both requests and confirmation");
         check(await Post(mover, action, new BookingDecision("Rejected")) == 200,
@@ -148,6 +167,7 @@ internal static class BookingChecks
         using var later = await sam.PostAsJsonAsync(await Accepted(sam, mover, move), afternoon);
         check(later.StatusCode == HttpStatusCode.Created, "A later window can still be requested");
         clock.Advance(TimeSpan.FromHours(5));
+        check(await Windows(sam, quote, "Closed", "Closed"), "Picker closes both windows at 13:00 SAST");
         check(await Post(sam, late, afternoon) == 409 &&
             await Post(mover, later.Headers.Location!.OriginalString + "/decision", confirm) == 409,
             "At 13:00 SAST a new afternoon request and a late confirmation are refused");

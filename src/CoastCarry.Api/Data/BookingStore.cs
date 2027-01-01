@@ -33,6 +33,19 @@ public sealed class BookingStore(NpgsqlDataSource db)
         return bookings;
     }
 
+    public async Task<HashSet<string>> ConfirmedWindows(DateOnly date, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("""
+            SELECT collection_window FROM public.move_bookings
+            WHERE collection_date=@date AND status='Confirmed'
+            """);
+        cmd.Parameters.AddWithValue("date", date);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var windows = new HashSet<string>();
+        while (await reader.ReadAsync(ct)) windows.Add(reader.GetString(0));
+        return windows;
+    }
+
     public async Task<(Booking? Value, bool Created)> Request(
         Actor owner, Quote quote, string window, DateTimeOffset now, CancellationToken ct)
     {

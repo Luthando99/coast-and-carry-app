@@ -1,0 +1,172 @@
+.status.Pending {
+  background: #fff3d6;
+  color: #885008;
+}
+.status.Confirmed {
+  background: #d8f6ed;
+  color: #006657;
+}
+.status.Rejected {
+  background: #faebeb;
+  color: #953032;
+}
+.bookings .text {
+  width: fit-content;
+}
+.pickup-date,
+.agreed {
+  color: var(--teal);
+}
+.agreed {
+  font-size: 1.45rem;
+}
+.windows {
+  border: 0;
+  min-width: 0;
+  margin-top: 24px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+  align-items: stretch;
+}
+.window-option {
+  position: relative;
+  cursor: pointer;
+  border-radius: 14px;
+  border: 1px solid #bfced7;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 20px;
+  gap: 3px;
+  color: var(--muted);
+}
+.window-option svg {
+  color: #a65a0c;
+  background: #fff4d8;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  padding: 9px;
+  margin-bottom: 9px;
+}
+.window-option strong {
+  color: var(--navy);
+  font-size: 1.15rem;
+}
+.window-option input {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  cursor: inherit;
+  accent-color: var(--teal);
+}
+.window-option:hover, .window-option:has(:checked) {
+  border-color: var(--teal);
+}
+.window-option:has(:checked) {
+  box-shadow: inset 0 0 0 1px var(--teal);
+  background: #effbf8;
+}
+.window-option:has(:focus-visible) {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+}
+.window-option:has(:disabled) {
+  border-color: var(--border);
+  background: var(--light);
+  cursor: default;
+}
+.window-option:has(:disabled) svg {
+  background: #e5ecf0;
+  color: var(--muted);
+}
+.window-option small {
+  color: #953032;
+  font-weight: bold;
+}
+#bookingForm[aria-busy] {
+  opacity: .7;
+}
+.trip {
+  overflow: hidden;
+  --inset: clamp(23px, 2.35vw, 34px);
+  padding: var(--inset);
+}
+.trip-art {
+  background: var(--sky) url('assets/durban.png') right 59% / 158% auto no-repeat;
+  height: clamp(106px, 10vw, 148px);
+  margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 23px;
+}
+.trip h2, .booking-state h2 {
+  font-size: 1.32rem;
+}
+.booking-detail {
+  max-width: 780px;
+  margin-inline: auto;
+}
+.bookings:has(.booking-detail) {
+  max-width: 780px;
+}
+.booking-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-block: 25px;
+  padding: 21px;
+  border-radius: 13px;
+  background: #fff8e7;
+}
+.booking-state svg {
+  width: 26px;
+  height: 26px;
+  color: #905806;
+}
+.booking-state.Confirmed {
+  background: #e7f8f3;
+}
+.booking-state.Confirmed svg {
+  color: var(--teal);
+}
+.booking-state.Rejected {
+  background: #fcf0ef;
+}
+.booking-state.Rejected svg {
+  color: #953032;
+}
+@media (min-width: 701px) and (max-width: 1000px) {
+  header nav { gap: 15px }
+  .tab svg { display: none }
+  .badge .username { max-width: 14vw }
+}
+@media (max-width: 900px) {
+  .trip-art { display: none }
+}
+@media (max-width: 700px) {
+  header nav { justify-content: space-between }
+  .trip { --inset: 19px }
+  .bookings .intro .btn { margin-top: 10px }
+  .booking-state { padding: 16px; gap: 10px }
+  .booking-state h2 { font-size: 1.15rem }
+  .booking-detail .data { grid-template-columns: 1fr; gap: 3px }
+  .booking-detail .data dd { text-align: left; margin-bottom: 9px }
+}
+@media (max-width: 480px) {
+  .windows { gap: 10px }
+  .window-option { padding: 14px 10px; font-size: .88rem }
+  .window-option strong { font-size: 1rem }
+  .window-option svg { width: 35px; height: 35px; padding: 7px }
+  .window-option input { top: 13px; right: 10px; width: 17px; height: 17px }
+  #bookingForm .work, .booking-detail .line { flex-direction: column-reverse; gap: 18px }
+  #bookingForm .btn, .booking-detail .btn { width: 100% }
+}
+@media (max-width: 375px) {
+  .tab { font-size: .77rem; gap: 3px }
+  .badge .username { max-width: 20vw }
+  dialog .btn { padding-inline: 11px }
+}

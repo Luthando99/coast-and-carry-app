@@ -1,10 +1,10 @@
-Coast & Carry M3A | Booking foundation
+Coast & Carry M3B | Customer bookings
 
-Already using v2.0.0? Keep your settings and existing accounts. Read
+Already using v2.0.0 or M3A? Keep your settings and existing accounts. Read
 M3A-BOOKINGS.md before launching. Extract this copy separately and run
-.\Start.cmd check for 119 checks in a temporary database. Normal startup
+.\Start.cmd check for 126 checks in a temporary database. Normal startup
 adds booking storage to the M2 database. Sign in with your existing accounts.
-The booking API is available now. The screens still cover quotes and sign-in.
+See M3B-BOOKINGS.md for the walkthrough and 16 separate browser checks.
 
 Windows walkthrough for a new installation
 
@@ -29,9 +29,13 @@ Windows walkthrough for a new installation
    as desk@example.com, a different password and the current invitation.
    The invitation is printed once at startup until a mover is registered.
 10. Offer a price. Return to the customer tab and choose View my request.
-    Sign out by selecting your name. Use email and password for later visits.
+11. Accept the quote. Select Book my move, choose a collection window and
+    review the details. Send request saves one booking per quote. You can
+    cancel the review before sending. My bookings shows the saved request.
+    Only the mover API can confirm or reject it in this build.
+12. Sign out by selecting your name. Use email and password for later visits.
 
-M3A reuses the M2 database coast_carry_m2_dev, role coast_carry_m2_app and
+M3B reuses the M2 database coast_carry_m2_dev, role coast_carry_m2_app and
 local-m2.json settings file. M1.1 records remain in the old database.
 On future runs you can start directly with Start.cmd.
 

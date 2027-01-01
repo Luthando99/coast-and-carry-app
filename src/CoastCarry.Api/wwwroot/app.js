@@ -249,7 +249,8 @@ function header() {
   const tabs = person.isMover
     ? tab('desk', 'Mover desk', 'LayoutDashboard', pending)
     : tab('plan', 'Plan a move', 'Truck') +
-      tab('quotes', 'My quotes', 'FileText', data.list.filter((x) => x.status === 'Quoted').length);
+      tab('quotes', 'My quotes', 'FileText', data.list.filter((x) => x.status === 'Quoted').length) +
+      tab('bookings', 'My bookings', 'CalendarCheck2');
   $('#header').innerHTML =
     '<div class="wide flex">' +
     logo +
@@ -699,7 +700,7 @@ function pricing(r) {
     'Offer price</button></form>'
   );
 }
-function response(r) {
+function response(r, booking) {
   const desk = view === 'desk',
     open = r.status === 'Quoted';
   return (
@@ -721,7 +722,9 @@ function response(r) {
       : open
         ? '<p>The customer can now review this quote.</p>'
         : r.offer
-          ? '<p>Quote ' + r.status.toLowerCase() + '. Booking is a separate step. No payment was taken.</p>'
+          ? r.status === 'Accepted' && !desk
+            ? bookingAction(r, booking)
+            : '<p>Quote ' + r.status.toLowerCase() + '. No payment was taken.</p>'
           : '') +
     '<div class="line stack noPrint">' +
     btn('reload', 'Refresh status', 'btn secondary', 'RotateCcw') +
@@ -729,7 +732,7 @@ function response(r) {
     '</div></aside>'
   );
 }
-function detail(r) {
+function detail(r, booking) {
   if (!r) return missing();
   data.detail = r;
   const d = r.d,
@@ -770,7 +773,7 @@ function detail(r) {
         btn('reuse', 'Copy to new request', 'text', 'Copy') +
         '</div>') +
     '</article>' +
-    (desk && r.status === 'Requested' ? pricing(r) : response(r)) +
+    (desk && r.status === 'Requested' ? pricing(r) : response(r, booking)) +
     '</div></section>';
 }
 function displayedQuote() {
@@ -817,6 +820,8 @@ function transition(quoteId, next, offer) {
 async function render() {
   if (!person) return;
   const generation = ++loadId;
+  clearTimeout(notice);
+  $('#notice').hidden = true;
   if ($('#dialog').open) $('#dialog').close();
   data.detail = null;
   const main = $('#main');
@@ -824,27 +829,38 @@ async function render() {
   const route = location.hash;
   const [where, id] = route.slice(1).split('/');
   const last = view;
-  view = person.isMover ? 'desk' : ['quotes', 'sent'].includes(where) ? where : 'plan';
+  view = person.isMover ? 'desk' : ['quotes', 'sent', 'bookings'].includes(where) ? where : 'plan';
   const target = view === where && route === '#' + where + '/' + id ? id : undefined;
   if (last !== view) {
     filter = '';
     search = '';
   }
+  let quote, bookings = [], windows;
+  const current = () => generation === loadId && route === location.hash;
   try {
     const quotes = await api('quotes');
-    if (generation !== loadId || route !== location.hash) return;
+    if (!current()) return;
     data.list = quotes.map((r) => ({
       ...r,
       d: r.move,
       created: new Date(Date.parse(r.createdAt) + 7200000).toISOString().slice(0, 10),
     }));
+    quote = data.list.find((r) => r.id === target);
+    if (view === 'bookings' || (view === 'quotes' && quote?.status === 'Accepted')) {
+      bookings = await api('bookings');
+      if (!current()) return;
+      if (view === 'bookings' && quote?.status === 'Accepted' && !bookings.some(b => b.quoteId === target)) {
+        windows = await api('quotes/' + quote.number + '/collection-windows');
+        if (!current()) return;
+      }
+    }
   } catch (err) {
-    if (generation !== loadId || route !== location.hash) return;
+    if (!current()) return;
     if (err.status === 401) return startScreen(err.message);
     header();
     main.inert = false;
     main.innerHTML =
-      '<div class="wide page"><section class="panel stack"><h2>Could not load quotes</h2><p>' +
+      '<div class="wide page"><section class="panel stack"><h2>Could not load this page</h2><p>' +
       e(err.message) +
       '</p>' +
       btn('reload', 'Retry') +
@@ -854,13 +870,13 @@ async function render() {
   header();
   window.scrollTo(0, 0);
   main.inert = false;
-  const quote = data.list.find((r) => r.id === target);
   if (view === 'plan') home();
   else if (view === 'sent') sent(quote);
-  else if (target) detail(quote);
+  else if (view === 'bookings') bookingPage(target, quote, bookings, windows);
+  else if (target) detail(quote, bookings.find(b => b.quoteId === target));
   else indexPage();
   document.title =
-    { plan: 'Plan a move', desk: 'Mover desk', quotes: 'My quotes', sent: 'Quote requested' }[view] +
+    { plan: 'Plan a move', desk: 'Mover desk', quotes: 'My quotes', bookings: 'My bookings', sent: 'Quote requested' }[view] +
     ' | Coast & Carry';
   $('#main').focus({ preventScroll: true });
 }
@@ -903,7 +919,7 @@ function confirmReplacement(action) {
 }
 function act(action) {
   if (busy) return;
-  if ((action === 'yes' || action === 'no') && !$('#dialog').open) return;
+  if (['yes', 'no', 'sendBooking'].includes(action) && !$('#dialog').open) return;
   if (action !== 'close' && $('#dialog').open) $('#dialog').close();
   const d = getDraft();
   const r = displayedQuote();
@@ -940,12 +956,14 @@ function act(action) {
       return modal(
         person.isMover ? 'Mover account' : 'Customer account',
         '<p class="account-info"><strong>' + e(person.displayName) + '</strong><br>' + e(person.email) +
-        '</p><p class="desc">Signing out clears your draft. Your saved quotes stay in your account.</p><a class="text space" href="/" target="_blank" rel="noopener noreferrer">Open another tab</a>',
+        '</p><p class="desc">Signing out clears your draft. Your saved quotes and bookings stay in your account.</p><a class="text space" href="/" target="_blank" rel="noopener noreferrer">Open another tab</a>',
         'logout',
         'Sign out',
       );
     case 'logout':
       return signOut();
+    case 'sendBooking':
+      return sendBooking($('#dialog').dataset);
     case 'reload':
       return render();
     case 'how':
@@ -956,7 +974,7 @@ function act(action) {
     case 'about':
       return modal(
         'About this demo',
-        '<p class="desc">Coast &amp; Carry is a fictional business. This local project by Luthando Mtolo uses C#, ASP.NET Core and PostgreSQL. Use sample details only.</p><p class="desc">Prices are illustrative. Requests and decisions stay in your development database after you sign out. Bookings are simulated through the local API. No emails or payments are sent.</p>',
+        '<p class="desc">Coast &amp; Carry is a fictional business. This local project by Luthando Mtolo uses C#, ASP.NET Core and PostgreSQL. Use sample details only.</p><p class="desc">Prices are illustrative. Requests and decisions stay in your development database after you sign out. Collection requests are simulated. Only the mover can confirm a booking. No emails or payments are sent.</p>',
       );
     case 'close':
       return $('#dialog').close();
@@ -1039,6 +1057,10 @@ document.addEventListener('click', (ev) => {
 });
 document.addEventListener('input', (ev) => {
   const node = ev.target;
+  if (node.name === 'collectionWindow') {
+    $('#bookingForm .error').textContent = '';
+    return;
+  }
   if (node.id === 'search') {
     search = node.value;
     return results();
@@ -1059,6 +1081,7 @@ document.addEventListener('submit', (ev) => {
   if ($('#main').inert || !$('#main').contains(ev.target)) return;
   if (ev.target.id === 'accessForm') return signIn(ev.target);
   if (ev.target.id === 'moveForm') return submitRequest();
+  if (ev.target.id === 'bookingForm') return reviewBooking(ev.target);
   if (ev.target.id === 'priceForm') {
     const values = new FormData(ev.target);
     transition(ev.target.dataset.quote, 'Quoted', {

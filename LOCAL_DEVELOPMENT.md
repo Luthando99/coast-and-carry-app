@@ -1,8 +1,8 @@
 # Coast & Carry · Local development
 
-[Project overview](README.md) · [M3A verification](M3A-BOOKINGS.md)
+[Project overview](README.md) · [M3A verification](M3A-BOOKINGS.md) · [M3B customer bookings](M3B-BOOKINGS.md)
 
-M3A uses the same port (5188), settings, database and accounts as v2.0.0. Read the [upgrade notes](M3A-BOOKINGS.md#upgrading-from-v200) if you already have that demo. The first normal launch adds booking storage and preserves the existing accounts and quotes. The M1.1 demo uses a separate database and port 5187.
+M3B uses the same port (5188), settings, database and accounts as v2.0.0. Read the [upgrade notes](M3A-BOOKINGS.md#upgrading-from-v200) if you already have that demo. The first normal launch adds booking storage and preserves the existing accounts and quotes. The M1.1 demo uses a separate database and port 5187.
 
 ## Check the connection before first setup
 
@@ -50,6 +50,7 @@ Sign in with the same email and password after a restart. The API chooses the ro
 | Open the request. | Route R2 800 + inventory R440 + stairs R450 = **R3 690**. The suggested price stays on the mover side. |
 | Enter **3800** and a note about wrapping the sofa. Choose **Offer price**. | The request changes to Quoted. |
 | Return to the first tab. Choose **View my request** or **Refresh status**. Accept and confirm. | Both views show **R3 800** and Accepted after refresh. |
+| On an accepted sample quote, select **Book my move**, choose an open time, then **Request booking** and **Send request**. | A separate BK reference appears in **My bookings** as Pending. The same quote now offers **View booking**. |
 | Open a fresh tab and create a second customer account. | The first customer’s move is absent from **My quotes**. |
 | Copy the first customer’s quote URL and paste it into the address bar of the second customer’s tab. | The page says **Request unavailable** and displays no details of the first customer’s move. |
 
@@ -65,7 +66,7 @@ After first setup, Ctrl+C stops the running app. From the same folder run the fo
 .\Start.cmd check
 ```
 
-The checks request the local postgres password to create a uniquely named `coast_carry_check_…` database owned by the app role. The check runner starts the API on temporary loopback ports and exercises the endpoints against real PostgreSQL. It drops only that generated test database in a finally block. It leaves the development records alone. Let it finish before closing the terminal. The expected final line is **119 checks passed.** See [the verification record](M3A-BOOKINGS.md).
+The checks request the local postgres password to create a uniquely named `coast_carry_check_…` database owned by the app role. The check runner starts the API on temporary loopback ports and exercises the endpoints against real PostgreSQL. It drops only that generated test database in a finally block. It leaves the development records alone. Let it finish before closing the terminal. The expected final line is **126 checks passed.** See [the verification record](M3B-BOOKINGS.md#verification).
 
 For Linux, macOS or a manual launch, run these commands from the extracted project root. The first two start the app. Use the last one separately to run the checks.
 
@@ -77,7 +78,7 @@ dotnet run --no-restore --project tests/CoastCarry.Checks
 
 ## Browser regressions
 
-These six checks use Playwright and Chromium. The normal demo and `Start.cmd check` work without Node.js. For the browser suite, use Node.js 22 or 24 with npm. After the first database setup, run these commands from the project root. The first two install test tools and only need to run once.
+These 16 checks use Playwright and Chromium. The normal demo and `Start.cmd check` work without Node.js. For the browser suite, use Node.js 22 or 24 with npm. After the first database setup, run these commands from the project root. The first two install test tools and only need to run once.
 
 ```sh
 npm install --prefix tests/CoastCarry.Checks --no-save --package-lock=false playwright@1.62.1
@@ -88,7 +89,7 @@ dotnet run --no-restore --project tests/CoastCarry.Checks -- --browser
 
 If Chromium is already installed, you can point `COAST_TEST_CHROMIUM` at its executable and skip the browser download. On Windows, use `npm.cmd` if PowerShell blocks the npm script.
 
-The .NET runner prompts for the local postgres password and starts a temporary server on a random loopback port. It creates a separate test database, passes a temporary mover invitation to the [browser suite](tests/CoastCarry.Checks/browser.cjs) and removes the database when the run finishes. The browser uses generated passwords and fictional customers. Expect **6 browser checks passed.** followed by the database cleanup message.
+The .NET runner prompts for the local postgres password and starts a temporary server on a random loopback port. It creates a separate test database, passes a temporary mover invitation to the [browser suite](tests/CoastCarry.Checks/browser.cjs) and removes the database when the run finishes. The browser uses generated passwords and fictional customers. Expect **16 browser checks passed.** followed by the database cleanup message.
 
 ## How the code fits together
 
@@ -119,6 +120,7 @@ A reference such as CC-1001 uses the numeric path segment 1001. Send JSON in POS
 | GET | /api/quotes/{number} | Both | Retrieves one visible quote. Unknown or inaccessible records give 404. |
 | POST | /api/quotes/{number}/offer | Mover | Accepts an integer amount and optional comment for a Requested quote. |
 | POST | /api/quotes/{number}/decision | Customer | Accepts a decisionStatus of Accepted or Declined for an owned Quoted record. |
+| GET | /api/quotes/{number}/collection-windows | Customer | Availability for the owner’s accepted quote. Returns morning and afternoon as Open, Closed or Taken. |
 
 The [booking API](M3A-BOOKINGS.md#contract) adds a request, list, detail and mover decision endpoint. It uses the same authentication and numeric route IDs.
 
@@ -135,4 +137,4 @@ A guarded SQL update checks the current status at write time. Two simultaneous d
 
 ## Scope
 
-Use this build on a trusted local development machine with fictional data only. The app has no public hosting, email verification, password recovery, payments or booking screens. The booking API only records local demo requests and decisions. The database login is still stored locally in plain text. Keep it private. A public service would also need managed secrets, HTTPS, stronger rate controls, operational monitoring and a data retention policy. For the earlier Windows walkthrough see [the M1.1 report](VERIFICATION.md).
+Use this build on a trusted local development machine with fictional data only. The app has no public hosting, email verification, password recovery, payments or mover scheduling screen. Customer bookings stay in the local database. Mover decisions currently use the API. The database login is still stored locally in plain text. Keep it private. A public service would also need managed secrets, HTTPS, stronger rate controls, operational monitoring and a data retention policy. For the earlier Windows walkthrough see [the M1.1 report](VERIFICATION.md).

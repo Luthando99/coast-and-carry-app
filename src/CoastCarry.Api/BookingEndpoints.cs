@@ -5,6 +5,24 @@ public static partial class QuoteApi
 {
     private static void MapBookingEndpoints(WebApplication app)
     {
+        app.MapGet("/api/quotes/{number:long}/collection-windows", async (long number, HttpContext c,
+            QuoteStore quotes, BookingStore db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var actor = Who(c);
+            if (actor.IsMover) return Denied();
+            var quote = (await quotes.Find(actor, number, ct)).SingleOrDefault();
+            if (quote is null) return Absent();
+            if (quote.Status != "Accepted") return Conflict("Accept the quote before choosing a collection window.");
+
+            // A snapshot for the picker. The booking write still checks capacity and time.
+            var date = quote.Move.Date;
+            var taken = await db.ConfirmedWindows(date, ct);
+            var now = clock.GetUtcNow();
+            string Availability(string window) => !CollectionWindows.IsOpen(date, window, now)
+                ? "Closed" : taken.Contains(window) ? "Taken" : "Open";
+            return Results.Ok(new { morning = Availability("Morning"), afternoon = Availability("Afternoon") });
+        });
+
         app.MapGet("/api/bookings", (HttpContext c, BookingStore db, CancellationToken ct) =>
             db.Find(Who(c), null, ct));
 

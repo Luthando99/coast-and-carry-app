@@ -26,7 +26,7 @@ try
     await using var app = await QuoteApi.Create(connection, access, 5188);
     stage = "Starting the web server on port 5188";
     await app.StartAsync();
-    Console.WriteLine("\nCoast & Carry M3A  |  Local demo  |  http://127.0.0.1:5188");
+    Console.WriteLine("\nCoast & Carry M3B  |  Local demo  |  http://127.0.0.1:5188");
     if (!await app.Services.GetRequiredService<AccountStore>().HasMover(CancellationToken.None))
         Console.WriteLine($"First mover invitation (private, one use): {access.Invitation}");
     Console.WriteLine("Use sample details and unique demo passwords. Ctrl+C stops the app.");
