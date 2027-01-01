@@ -140,6 +140,7 @@ async function decisions(mover, page, original) {
   await page.waitForSelector('.status.Accepted');
   assert.deepEqual(decisionsSent, ['/api/quotes/' + original.slice(3) + '/decision']);
   console.log('PASS B2  A stale confirmation is ignored and a fresh decision succeeds');
+  return other;
 }
 
 async function logout(mover, password, customer) {
@@ -184,6 +185,7 @@ async function logout(mover, password, customer) {
   await mover.getByText(/Server logout could not be confirmed/).waitFor();
   await signedOut(mover);
   console.log('PASS B5  Failed revocation clears the tab and warns the user');
+  await login();
 }
 
 async function names(context) {
@@ -211,6 +213,185 @@ async function names(context) {
   console.log('PASS B6  Registration validates code points locally and keeps all 48 letters');
 }
 
+async function bookings(mover, other, customer, original, second) {
+  const book = ref => customer.click('[href="#bookings/' + ref + '"]');
+  const morning = '[value=Morning]';
+  const afternoon = '[value=Afternoon]';
+  const sent = [];
+  customer.on('request', req => {
+    if (req.url().endsWith('/booking')) sent.push([new URL(req.url()).pathname, req.postDataJSON()]);
+  });
+  // The mover controls arrive later. Use the authenticated mover tab for decisions.
+  const decide = (number, decisionStatus) => mover.evaluate(([number, decisionStatus]) =>
+    api('bookings/' + number + '/decision', { decisionStatus }), [number, decisionStatus]);
+
+  await other.waitForSelector('.status.Requested');
+  assert.equal(await other.getByText('Book my move').count(), 0);
+  assert.equal(await mover.locator('[href="#bookings"]').count(), 0);
+  await other.click('header [href="#bookings"]');
+  await other.getByText('No bookings yet').waitFor();
+  await customer.getByText('Book my move').waitFor();
+  await book(original);
+  await customer.waitForSelector('#bookingForm');
+  for (const width of [320, 375, 701, 901, 1280]) {
+    await customer.setViewportSize({ width, height: 800 });
+    assert.equal(await customer.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true, 'Booking form overflow at ' + width);
+  }
+  assert.equal(await customer.innerText('.agreed'), 'R4 000');
+  assert.match(await customer.innerText('.trip'), /Durban[\s\S]*Johannesburg/);
+  assert.equal(await customer.locator('#bookingForm input:checked').count(), 0);
+  await submit(customer, 'bookingForm');
+  assert.equal(await customer.locator('dialog[open]').count(), 0);
+  console.log('PASS B7  Only accepted customer quotes offer booking and a window is required');
+
+  await customer.check(morning);
+  await submit(customer, 'bookingForm');
+  await customer.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(await customer.isChecked(morning), true);
+  await submit(customer, 'bookingForm');
+  await customer.evaluate(ref => {
+    location.hash = 'quotes/' + ref;
+    document.querySelector('[data-act=sendBooking]').click();
+  }, original);
+  await customer.waitForSelector('.status.Accepted');
+  assert.deepEqual(sent, []);
+  console.log('PASS B8  Cancelling or leaving a confirmation sends no request');
+
+  await book(original);
+  await customer.check(morning);
+  await submit(customer, 'bookingForm');
+  await act(customer, 'sendBooking');
+  await customer.waitForSelector('.booking-detail .status.Pending');
+  await customer.getByText('Awaiting mover confirmation').waitFor();
+  const [first] = await customer.evaluate(() => api('bookings'));
+  assert.equal(first.quoteId, original);
+  assert.equal(customer.url(), origin + '/#bookings/' + first.id);
+  assert.deepEqual(sent, [['/api/quotes/' + original.slice(3) + '/booking', { collectionWindow: 'Morning' }]]);
+  await customer.reload();
+  await customer.waitForSelector('.booking-detail .status.Pending');
+  await customer.click('header [href="#bookings"]');
+  await customer.waitForSelector('.record .status.Pending');
+  assert.equal(await customer.locator('.record').count(), 1);
+  await book(first.id);
+  await customer.click('[href="#quotes/' + original + '"]');
+  await customer.getByText('View booking').waitFor();
+  assert.equal(await customer.getByText('Book my move').count(), 0);
+  console.log('PASS B9  A morning request has one pending reference across reload, list and quote');
+
+  await act(other, 'reload');
+  await other.getByText('No bookings yet').waitFor();
+  for (const ref of [first.id, original]) {
+    await other.goto(origin + '/#bookings/' + ref);
+    await other.getByText('Booking unavailable').waitFor();
+    assert.equal(await other.locator('.booking-detail, #bookingForm').count(), 0);
+    await other.click('header [href="#bookings"]');
+    await other.getByText('No bookings yet').waitFor();
+  }
+  console.log('PASS B10  Another customer sees neither the booking nor its request form');
+
+  await customer.click('header [href="#quotes"]');
+  await openQuote(customer, second);
+  await act(customer, 'accept');
+  await act(customer, 'yes');
+  await book(second);
+  await customer.check(morning);
+  await submit(customer, 'bookingForm');
+  await decide(first.number, 'Confirmed');
+  await act(customer, 'sendBooking');
+  await customer.getByText('Fully booked').waitFor();
+  assert.equal(await customer.isDisabled(morning), true);
+  assert.equal(await customer.isEnabled(afternoon), true);
+  await customer.locator('#bookingForm .error').filter({ hasText: 'reserved' }).waitFor();
+  assert.equal(await customer.evaluate(async () => (await api('bookings')).length), 1);
+  console.log('PASS B11  A competing confirmation refreshes the picker and keeps the other window open');
+
+  await customer.setViewportSize({ width: 360, height: 800 });
+  const fits = () => customer.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  assert.equal(await fits(), true);
+  await customer.check(afternoon);
+  assert.equal(await customer.isVisible('#notice'), false);
+  assert.equal(await customer.innerText('#bookingForm .error'), '');
+  // The server saves the first POST but its response never reaches the tab.
+  await customer.route('**/api/quotes/*/booking', async route => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await submit(customer, 'bookingForm');
+  await act(customer, 'sendBooking');
+  await customer.getByText(/Could not verify your request/).waitFor();
+  await submit(customer, 'bookingForm');
+  await act(customer, 'sendBooking');
+  await customer.waitForSelector('.booking-detail .status.Pending');
+  const all = await customer.evaluate(() => api('bookings'));
+  assert.equal(all.length, 2);
+  assert.equal(all[0].collectionWindow, 'Afternoon');
+  assert.equal(all[0].quoteId, second);
+  assert.equal(await fits(), true);
+  console.log('PASS B12  A mobile retry after a lost response reopens the same afternoon booking');
+
+  await decide(all[0].number, 'Rejected');
+  await act(customer, 'reload');
+  await customer.waitForSelector('.booking-detail .status.Rejected');
+  await customer.click('[href="#quotes/' + second + '"]');
+  await customer.waitForSelector('.status.Accepted');
+  await customer.waitForSelector('.status.Rejected');
+  assert.equal(await customer.getByText('Book my move').count(), 0);
+  await customer.goto(origin + '/#bookings/' + second);
+  await customer.waitForSelector('.booking-detail .status.Rejected');
+  assert.equal(customer.url(), origin + '/#bookings/' + all[0].id);
+  console.log('PASS B13  Rejection preserves the accepted quote and prevents a second request');
+
+  await customer.click('header [href="#bookings"]');
+  await customer.waitForSelector('.record .status.Confirmed');
+  await customer.waitForSelector('.record .status.Rejected');
+  assert.equal(await fits(), true);
+  await book(first.id);
+  await customer.getByText('Collection confirmed').waitFor();
+  assert.match(await customer.innerText('.booking-detail'), /08:00–12:00 SAST/);
+  assert.equal(await fits(), true);
+  console.log('PASS B14  The customer list and detail show the confirmed slot and final decisions');
+}
+
+async function closedWindowsAndNavigation(mover, page) {
+  // Price the remaining customer's sample and accept it for the same day.
+  const [quote] = await page.evaluate(() => api('quotes'));
+  const url = 'quotes/' + quote.number;
+  await mover.evaluate(path => api(path + '/offer', { amount: 3800 }), url);
+  await page.evaluate(path => api(path + '/decision', { decisionStatus: 'Accepted' }), url);
+
+  // The API tests advance the clock. Here, exercise the all-closed screen
+  // without depending on the browser's clock or the time of the test run.
+  await page.route('**/api/quotes/*/collection-windows', route =>
+    route.fulfill({ json: { morning: 'Closed', afternoon: 'Closed' } }), { times: 1 });
+  await page.goto(origin + '/#bookings/' + quote.id);
+  await page.getByText(/No windows are available/).waitFor();
+  assert.equal(await page.locator('#bookingForm input:disabled').count(), 2);
+  assert.equal(await page.locator('#bookingForm [type=submit]').count(), 0);
+  await act(page, 'reload');
+  await page.getByText('Fully booked').waitFor();
+  await page.check('[value=Afternoon]');
+  console.log('PASS B15  When both times have passed the picker offers a new move and disables submission');
+
+  const pattern = '**/api/quotes/*/booking';
+  const release = await holdNext(page, pattern);
+  await submit(page, 'bookingForm');
+  await Promise.all([page.waitForRequest(pattern), act(page, 'sendBooking')]);
+  assert.equal(await page.locator('#bookingForm').evaluate(form => form.inert), true);
+  await page.click('header [href="#quotes"]');
+  await page.waitForSelector('.record .status.Accepted');
+  const finished = page.waitForResponse(pattern);
+  release();
+  assert.equal((await finished).status(), 201);
+  const [mine] = await page.evaluate(() => api('bookings'));
+  assert.equal(mine.quoteId, quote.id);
+  assert.equal(page.url(), origin + '/#quotes');
+  await openQuote(page, quote.id);
+  await page.getByText('View booking').waitFor();
+  assert.equal(await page.locator('.panel .status.Pending').count(), 1);
+  console.log('PASS B16  A late booking response leaves the current page intact and the request is recoverable');
+}
+
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.COAST_TEST_CHROMIUM });
   try {
@@ -222,11 +403,13 @@ async function run() {
     const b = await register(context, 'Second Customer', 'register');
     const desk = await register(context, 'Test Movers', 'mover');
     const ref = await prices(desk.page, a.page, b.page);
-    await decisions(desk.page, b.page, ref);
+    const second = await decisions(desk.page, b.page, ref);
     await logout(desk.page, desk.password, b.page);
     await names(context);
+    await bookings(desk.page, a.page, b.page, ref, second);
+    await closedWindowsAndNavigation(desk.page, a.page);
     assert.deepEqual(errors, []);
-    console.log('6 browser checks passed.');
+    console.log('16 browser checks passed.');
   } finally {
     await browser.close();
   }

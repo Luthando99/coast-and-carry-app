@@ -1,5 +1,12 @@
-Coast & Carry M2 | Customer and mover sign-in
-Windows walkthrough
+Coast & Carry M3B | Customer bookings
+
+Already using v2.0.0 or M3A? Keep your settings and existing accounts. Read
+M3A-BOOKINGS.md before launching. Extract this copy separately and run
+.\Start.cmd check for 126 checks in a temporary database. Normal startup
+adds booking storage to the M2 database. Sign in with your existing accounts.
+See M3B-BOOKINGS.md for the walkthrough and 16 separate browser checks.
+
+Windows walkthrough for a new installation
 
 1. Extract the whole ZIP to a new folder. Leave your M1.1 folder intact.
 2. Check that PostgreSQL is running and that the .NET 10 SDK is installed.
@@ -22,12 +29,16 @@ Windows walkthrough
    as desk@example.com, a different password and the current invitation.
    The invitation is printed once at startup until a mover is registered.
 10. Offer a price. Return to the customer tab and choose View my request.
-    Sign out by selecting your name. Use email and password for later visits.
+11. Accept the quote. Select Book my move, choose a collection window and
+    review the details. Send request saves one booking per quote. You can
+    cancel the review before sending. My bookings shows the saved request.
+    Only the mover API can confirm or reject it in this build.
+12. Sign out by selecting your name. Use email and password for later visits.
 
-M2 uses its own database coast_carry_m2_dev, role coast_carry_m2_app and
+M3B reuses the M2 database coast_carry_m2_dev, role coast_carry_m2_app and
 local-m2.json settings file. M1.1 records remain in the old database.
 On future runs you can start directly with Start.cmd.
 
 If setup reports existing names or missing settings, read LOCAL_DEVELOPMENT.md
 before proceeding. Do not delete an existing database to retry.
-This is a local demo. No email, password reset, booking or payment is provided.
+This is a local demo. No real moves, emails or payments are arranged.

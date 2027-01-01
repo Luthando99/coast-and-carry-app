@@ -21,12 +21,12 @@ try
         return 2;
     }
     var connection = await LocalSetup.Configure();
-    stage = "Connecting as coast_carry_m2_app and preparing the quote tables";
+    stage = "Connecting as coast_carry_m2_app and preparing the quote and booking tables";
     var access = new MoverSetup();
     await using var app = await QuoteApi.Create(connection, access, 5188);
     stage = "Starting the web server on port 5188";
     await app.StartAsync();
-    Console.WriteLine("\nCoast & Carry M2  |  Local demo  |  http://127.0.0.1:5188");
+    Console.WriteLine("\nCoast & Carry M3B  |  Local demo  |  http://127.0.0.1:5188");
     if (!await app.Services.GetRequiredService<AccountStore>().HasMover(CancellationToken.None))
         Console.WriteLine($"First mover invitation (private, one use): {access.Invitation}");
     Console.WriteLine("Use sample details and unique demo passwords. Ctrl+C stops the app.");
@@ -60,7 +60,7 @@ catch (Exception ex)
     return 1;
 }
 
-public static class QuoteApi
+public static partial class QuoteApi
 {
     public static async Task<WebApplication> Create(string connection, MoverSetup access, int port, TimeProvider? clock = null)
     {
@@ -85,6 +85,7 @@ public static class QuoteApi
         });
         builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connection));
         builder.Services.AddSingleton<QuoteStore>();
+        builder.Services.AddSingleton<BookingStore>();
         builder.Services.AddSingleton<AccountStore>();
         builder.Services.AddSingleton(access);
         builder.Services.AddSingleton(clock ?? TimeProvider.System);
@@ -155,6 +156,7 @@ public static class QuoteApi
         });
         app.UseRateLimiter();
         app.MapAccountEndpoints();
+        MapBookingEndpoints(app);
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.MapGet("/health", async (QuoteStore store, CancellationToken ct) =>
@@ -165,11 +167,11 @@ public static class QuoteApi
         app.MapGet("/api/quotes/{number:long}", async (long number, HttpContext c, QuoteStore db, CancellationToken ct) =>
             (await db.Find(Who(c), number, ct)).FirstOrDefault() is { } q ? Results.Ok(q) : Absent());
 
-        app.MapPost("/api/quotes", async (RequestQuote request, HttpContext c, QuoteStore db, CancellationToken ct) =>
+        app.MapPost("/api/quotes", async (RequestQuote request, HttpContext c, QuoteStore db, TimeProvider clock, CancellationToken ct) =>
         {
             var actor = Who(c);
             if (actor.IsMover) return Denied();
-            if (Rates.Validate(request, Rates.Today) is { } error) return Invalid(error);
+            if (Rates.Validate(request, Rates.LocalDate(clock.GetUtcNow())) is { } error) return Invalid(error);
             var (q, created) = await db.Submit(actor, request, ct);
             if (q is null) return Conflict("This request ID already belongs to a different move.");
             return created ? Results.Created($"/api/quotes/{q.Number}", q) : Results.Ok(q);

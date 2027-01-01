@@ -9,5 +9,6 @@
   <ItemGroup>
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <EmbeddedResource Include="Data/002_accounts.sql" />
+    <EmbeddedResource Include="Data/003_bookings.sql" />
   </ItemGroup>
 </Project>

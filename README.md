@@ -8,7 +8,15 @@ A customer is moving from Durban to Johannesburg. The sofa is on the third floor
 
 Coast & Carry collects the route, inventory and access details in a four-step form. The mover gets a private estimate, sets a price and explains what it covers. The customer can accept or decline, and both sides can see the decision under the same reference.
 
-**Local demo · M2.1** · [76 integration checks and 6 browser checks passed](M2-CHECKS.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
+**Local demo · M3B** · [Customer booking walkthrough](M3B-BOOKINGS.md) · [M3A verification](M3A-BOOKINGS.md) · [Setup guide](LOCAL_DEVELOPMENT.md) · [API reference](LOCAL_DEVELOPMENT.md#api-reference)
+
+## From accepted quote to collection
+
+Open an accepted quote and choose **Book my move**. Check the route and agreed price, then request a morning or afternoon collection. **My bookings** keeps each booking reference and the mover’s latest decision together. A pending request leaves the window open until the mover confirms a pickup.
+
+[![The customer chooses a morning collection for the accepted Durban to Johannesburg move.](docs/images/08-collection-window.png)](M3B-BOOKINGS.md)
+
+The mover can confirm or reject requests through the [local API](M3A-BOOKINGS.md#contract). Mover booking controls are planned for a later step. PostgreSQL prevents two confirmed pickups in the same window.
 
 ## Customer and mover sign-in
 
@@ -16,7 +24,7 @@ A customer creates an account to keep their quotes together. The first mover use
 
 In the [Windows walkthrough](M2-CHECKS.md#windows-walkthrough), Sam signed back in after a restart and found the accepted **R3 800** quote. When Jamie opened the same link, the app showed **Request unavailable** and kept Sam’s details private.
 
-[Open the M2 setup guide](LOCAL_DEVELOPMENT.md) · [Review the sign-in and quote tests](M2-CHECKS.md)
+[Open the setup guide](LOCAL_DEVELOPMENT.md) · [Review the sign-in and quote tests](M2-CHECKS.md)
 
 ![Coast and Carry sign-in screen with the Durban waterfront and a moving truck](docs/images/07-sign-in.jpg)
 
@@ -66,11 +74,12 @@ The [integration tests](tests/CoastCarry.Checks/Program.cs) exercise these cases
 
 Use the .NET 10 SDK and a local PostgreSQL development server. The first dependency restore needs internet access. Open PowerShell in the folder containing `CoastCarry.slnx`.
 
-1. Extract M2 into its own folder. Run `./Diagnose.cmd` in PowerShell and check that setup is ready. M2 uses its own database and settings. Your previous quotes stay in M1.1.
+1. Extract M3B into its own folder. If you already use v2.0.0, follow the [upgrade notes](M3A-BOOKINGS.md#upgrading-from-v200). For a clean first setup, run `./Diagnose.cmd` in PowerShell.
 2. Run `./Start.cmd`. Enter the local PostgreSQL administrator password only at the hidden setup prompt. Keep the terminal private.
-3. Go to [Coast & Carry M2](http://127.0.0.1:5188/). Select **Create an account**, use fictional details and choose a unique demo password. Try a sample move and submit the quote.
-4. Select **Open mover tab**, then **I have a mover invitation**. Use a different fictional email and the invitation printed at startup. The mover can offer a price. Return to the customer tab to review the offer.
-5. To run the 76 integration checks, stop the app and run `./Start.cmd check`. The [six browser checks](LOCAL_DEVELOPMENT.md#browser-regressions) run separately.
+3. Go to [Coast & Carry](http://127.0.0.1:5188/). Sign in with your existing accounts. For a new customer, select **Create an account**, use fictional details and choose a unique demo password. Try a sample move and submit the quote.
+4. Select **Open mover tab** and sign in. For the first mover, choose **I have a mover invitation**. Use a different fictional email and the invitation printed at startup. The mover can offer a price. Return to the customer tab to review the offer.
+5. Accept the price, then choose **Book my move** and follow the [booking walkthrough](M3B-BOOKINGS.md). Each quote can have one booking request.
+6. To run the 126 integration checks, stop the app and run `./Start.cmd check`. The [16 browser checks](LOCAL_DEVELOPMENT.md#browser-regressions) run separately.
 
 ## Code guide
 
@@ -79,6 +88,7 @@ Use the .NET 10 SDK and a local PostgreSQL development server. The first depende
 | Interface | [JavaScript](src/CoastCarry.Api/wwwroot/app.js), HTML and CSS for the customer form, quote history, mover desk and printable quotes |
 | API | [ASP.NET Core and C#](src/CoastCarry.Api/Program.cs) for identity, access checks and HTTP endpoints |
 | Accounts | [Registration and sign-in](src/CoastCarry.Api/Accounts.cs), [PostgreSQL account store](src/CoastCarry.Api/Data/AccountStore.cs) and [tab sessions](src/CoastCarry.Api/TabSessions.cs) |
+| Bookings | [Customer screens](src/CoastCarry.Api/wwwroot/bookings.js), [endpoints](src/CoastCarry.Api/BookingEndpoints.cs), [storage](src/CoastCarry.Api/Data/BookingStore.cs) and [collection windows](src/CoastCarry.Api/Domain/Bookings.cs) |
 | Pricing | [Domain rules](src/CoastCarry.Api/Domain/Quotes.cs) for routes, access, inventory, optional services and dates in South African time |
 | Storage | [PostgreSQL schema](src/CoastCarry.Api/Data/002_accounts.sql) and [Npgsql queries](src/CoastCarry.Api/Data/QuoteStore.cs) for request details, pricing, ownership and status |
 

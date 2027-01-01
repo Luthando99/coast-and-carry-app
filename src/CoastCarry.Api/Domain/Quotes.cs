@@ -49,7 +49,8 @@ public static class Rates
     private static readonly Dictionary<string, int> Extras = new() { ["packing"] = 500, ["assembly"] = 350 };
     private static readonly string[] Cities = ["Durban", "Johannesburg", "Cape Town"];
 
-    public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(2));
+    public static DateOnly Today => LocalDate(DateTimeOffset.UtcNow);
+    public static DateOnly LocalDate(DateTimeOffset now) => DateOnly.FromDateTime(now.UtcDateTime.AddHours(2));
 
     public static Estimate Calculate(Move m)
     {

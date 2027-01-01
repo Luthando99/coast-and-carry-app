@@ -23,13 +23,21 @@ public sealed class QuoteStore(NpgsqlDataSource db)
         if (version != 0 && version != 2) throw new InvalidOperationException("Only a separate M2 database is supported.");
         if (version == 0)
         {
-            using var stream = typeof(QuoteStore).Assembly.GetManifestResourceStream(
-                "CoastCarry.Api.Data.002_accounts.sql") ?? throw new InvalidOperationException("Missing migration.");
-            using var reader = new StreamReader(stream);
-            command.CommandText = await reader.ReadToEndAsync(ct) + "\nINSERT INTO public.cc_schema VALUES (2);";
+            command.CommandText = await Script("002_accounts.sql", ct) + "\nINSERT INTO public.cc_schema VALUES (2);";
             await command.ExecuteNonQueryAsync(ct);
         }
+        // Keep v2 readers compatible. The booking extension only adds new objects.
+        command.CommandText = await Script("003_bookings.sql", ct);
+        await command.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
+    }
+
+    private static async Task<string> Script(string name, CancellationToken ct)
+    {
+        using var stream = typeof(QuoteStore).Assembly.GetManifestResourceStream(
+            $"CoastCarry.Api.Data.{name}") ?? throw new InvalidOperationException("Missing migration.");
+        using var reader = new StreamReader(stream);
+        return await reader.ReadToEndAsync(ct);
     }
 
     private const string Columns = """
@@ -122,7 +130,11 @@ public sealed class QuoteStore(NpgsqlDataSource db)
 
     public async Task<bool> Ready(CancellationToken ct)
     {
-        await using var cmd = db.CreateCommand("SELECT version FROM public.cc_schema WHERE version = 2");
+        await using var cmd = db.CreateCommand("""
+            SELECT version FROM public.cc_schema WHERE version = 2
+                AND to_regclass('public.move_bookings') IS NOT NULL
+                AND to_regclass('public.one_confirmed_collection') IS NOT NULL
+            """);
         return await cmd.ExecuteScalarAsync(ct) is 2;
     }
 }
